@@ -2248,5 +2248,39 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r = await turno({ msg: 'Barba e corte fica qnt ?', state: { date: hoje, time: '14:30', name: 'Lucas Teste' }, history: [{ role: 'assistant', content: 'Hoje às 14:30 está livre. É corte ou corte + barba? *1* — Corte *2* — Corte + barba *3* — Só a barba' }],
     ai: { intent: 'book', reply: 'Certo.', updates: { services: ['Corte + Barba Express'] } }, contexto: ctxCliente('Lucas Teste'), vagasPorDuracao: (min: number) => (min <= 45 ? ['14:15', '14:30'] : []) })
   checar('162 "fica qnt?" responde com o preço', /R\$\s?\d/.test(r.reply), r.reply)}
+// 163. v29.385.0 — caso Anderson (27/11/2026, 17h32): remarcação em andamento, "Deixa para amanhã então garantido" ouviu
+//      "14:20 não está disponível amanhã" (o horário dele mesmo) e "Vou no horário que eu marquei" virou "me embolei".
+{
+  const futuros = [{ id: 'b163', booking_date: amanha, start_time: '14:20:00', service_name: 'Corte de cabelo', status: 'confirmed', duration_minutes: 40 }]
+  const vagas = { [amanha]: ['09:10', '10:20', '13:00'] }
+  for (const [rot, msg] of [['a', 'Deixa para amanhã então garantido'], ['b', 'Vou no horário que eu marquei']]) {
+    const r = await turno({ msg, state: { pending_reschedule_booking_id: 'b163', date: amanha, time: '14:20' },
+      ai: { intent: 'reschedule', reply: 'Vou ver.', updates: { date: amanha } }, contexto: ctxCliente('Anderson Teste'), futuros, vagas })
+    checar(`163${rot} desistir de remarcar mantém o 14:20`, /mantido/.test(r.reply) && /14:20/.test(r.reply) && !/não está disponível|embolei/.test(r.reply) && !r.state?.pending_reschedule_booking_id, r.reply)
+  }
+  const r3 = await turno({ msg: 'Pode ser 13:00 então', state: { pending_reschedule_booking_id: 'b163', date: amanha },
+    ai: { intent: 'reschedule', reply: 'Vou ver.', updates: {} }, contexto: ctxCliente('Anderson Teste'), futuros, vagas })
+  checar('163c horário novo continua remarcando', /13:00/.test(r3.reply) && !/mantido/.test(r3.reply), r3.reply)
+}
+// 164. v29.385.0 — caso Calvin (27/11/2026, 15h18): o Juliano já tinha passado o horário à mão para terça 16:00 e o "Sim"
+//      saiu "Mudei de terça (01/12) às 16:00 para terça (01/12) às 16:00".
+{
+  const futuros = [{ id: 'b164', booking_date: dia2, start_time: '16:00:00', service_name: 'Corte de cabelo', status: 'confirmed', duration_minutes: 40 }]
+  const r = await turno({ msg: 'Sim', state: { pending_reschedule_booking_id: 'b164', pending_reschedule_new_date: dia2, pending_reschedule_new_time: '16:00' },
+    ai: { intent: 'reschedule', reply: 'Ok.', updates: {} }, contexto: ctxCliente('Calvin Teste'), futuros })
+  const ch = r.chamadas.find((x: any) => x.alvo === 'phone_reschedule_booking')
+  checar('164 "sim" com o agendamento já no horário pedido só confirma', !ch && /já está/.test(r.reply) && !/Mudei/.test(r.reply), r.reply)
+}
+// 165. v29.385.0 — caso Sr Magno (27/11/2026, 14h45): áudio gravado sem querer ("dá uma olhada na cor do cabelo… puxar o
+//      lado") virou "Antes de continuar… quer que eu cancele o de quinta?". Áudio longo sem palavra de atendimento = silêncio.
+{
+  const futuros = [{ id: 'b165', booking_date: dia2, start_time: '15:45:00', service_name: 'Corte de cabelo', status: 'confirmed', duration_minutes: 40 }]
+  const audio = '🎙️ De 2 em 5, é 2 em 5. Imagina, dá uma olhada na cor do cabelo. É. Se eu não sou indivíduo, eu não sei o que é que é isso. Eu não sei o que é alguma coisa assim. Mas é... É, tem uma murchação aí. Pode ser uma trinca no desenho. Tá muito velho. E agora o meu tá sendo difícil, porque eu não consegui puxar o lado. Esse lado. O outro lado. Eu vou esperar aqui na mesa, porque essa não tem nada.'
+  const r = await turno({ msg: audio, state: { date: dia1, services: ['Corte de cabelo'] }, ai: { intent: 'availability', reply: 'Certo.', updates: {} }, contexto: ctxCliente('Magno Teste'), futuros })
+  checar('165a áudio sem pedido fica sem resposta', r.reply === '', r.reply)
+  const r2 = await turno({ msg: '🎙️ Fala meu querido tudo certo então eu queria saber se você consegue me atender lá pelas cinco e meia porque eu saio do serviço e vou direto pra aí só que o trânsito tá complicado e às vezes demora',
+    ai: { intent: 'availability', reply: 'Consigo sim.', updates: {} }, contexto: ctxCliente('Cliente Teste') })
+  checar('165b áudio longo com pedido de horário é respondido', r2.reply !== '', r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

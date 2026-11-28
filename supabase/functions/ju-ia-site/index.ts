@@ -992,6 +992,26 @@ Deno.serve(async req=>{
    return respond({reply:'',intent:'other',state,actions:[],handoff:false})
   }
  }
+ // v29.385.0 — caso Sr Magno (27/11/2026, 14h45): chegou um áudio de 1 minuto gravado sem querer (conversa no
+ // ambiente: "dá uma olhada na cor do cabelo… puxar o lado… vou esperar aqui na mesa"). O "pode ser" do meio do
+ // falatório valeu como pedido de agenda e a JuIA perguntou se cancelava o horário de quinta dele. Áudio
+ // comprido sem NENHUMA palavra de atendimento não é pedido: fica guardado, sem resposta, e o Juliano é avisado
+ // para ouvir.
+ if(chamadorBackend&&/^\s*🎙/.test(message)){
+  const qAud=normalize(message.replace(/^\s*🎙\S*\s*/,''))
+  const palavrasAud=qAud.split(/\s+/).filter(Boolean).length
+  const temAtendimento=/\b(marc|agend|reserv|encaix|horari|vaga|hoje|amanha|semana|segunda|terca|quarta|quinta|sexta|sabado|domingo|manha|tarde|noite|cort|barb|sobrancelh|pezinho|lavagem|alisa|selag|luzes|platin|pigment|tintur|cancel|remarc|desmarc|adiant|atras|cheg|vou ai|consigo ir|nao vou|nao consigo|preco|quanto|valor|pix|pagar|pago|paguei|endereco|onde fica|estacion|obrigad|valeu|bom dia|boa tarde|boa noite|atend|consegue|tem como|da pra|queria|quero|gostaria|precis|poderia|saber|meio dia|e meia|pra ai|ate ai)/.test(qAud)
+   ||/\b(ju|juliano|oi|ola|e ai|indo|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze)\b/.test(qAud)&&/\b(hora|horas|e meia|da tarde|da manha|da noite)\b/.test(qAud)
+   ||/\b(ju|juliano|oi|ola|e ai|indo)\b/.test(qAud)
+   ||/\b\d{1,2}\s*(h|:|horas?)\b/.test(qAud)
+  if(palavrasAud>=25&&!temAtendimento){
+   const vpAud=String(body.verified_phone||'').replace(/\D/g,'')
+   const pushSecretA=Deno.env.get('PUSH_WEBHOOK_SECRET'),supabaseUrlA=Deno.env.get('SUPABASE_URL')
+   if(pushSecretA&&supabaseUrlA&&vpAud)await fetch(`${supabaseUrlA}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecretA},body:JSON.stringify({custom:{title:'🎙️ Áudio sem pedido — a JuIA não respondeu',body:`${String(body?.whatsapp_name||'').trim()||vpAud} mandou um áudio que parece gravado sem querer. Ouça no WhatsApp.`,url:'/admin-mensagens.html?app=1',tag:`audio-sem-pedido-${vpAud}`}})}).catch(()=>{})
+   await supabase.from('site_chat_messages').insert([{session_id:sessionId,role:'user',content:message,state}]).then(()=>{})
+   return respond({reply:'',intent:'other',state,actions:[],handoff:false})
+  }
+ }
  const linkMatch=message.match(/(https?:\/\/\S+|www\.\S+)/i)
  if(linkMatch&&message.replace(/https?:\/\/\S+|www\.\S+/gi,'').trim().length<15){
   const rawLink=/^https?:\/\//i.test(linkMatch[0])?linkMatch[0]:`https://${linkMatch[0]}`
@@ -3172,7 +3192,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const horaPedidaKeep=horasNaFrase===1?extractRequestedTime(message):null
   const pediuOMesmo=Boolean(rescheduleTarget)&&Boolean(horaPedidaKeep)&&horaPedidaKeep===String(rescheduleTarget.start_time).slice(0,5)
    &&String(next.pending_reschedule_new_date||next.date||rescheduleTarget.booking_date)===String(rescheduleTarget.booking_date)
-  if((keepSignal||pediuOMesmo)&&keepTarget){
+  // v29.385.0 — caso Anderson (27/11/2026, 17h32): no meio da remarcação ouviu que segunda não abre e respondeu
+  // "Deixa para amanhã então garantido" — e recebeu "14:20 não está disponível amanhã" (o horário dele mesmo sai da
+  // lista, v29.299.0). Depois "Vou no horário que eu marquei" virou "me embolei" e o Juliano teve de entrar.
+  // Com remarcação em andamento, sem horário novo na frase e sem outro dia, essas frases também são desistir.
+  const outraHora=horaPedidaKeep&&rescheduleTarget&&horaPedidaKeep!==String(rescheduleTarget.start_time).slice(0,5)
+  const outroDia=Boolean(rescheduleTarget)&&Boolean(next.date)&&String(next.date)!==String(rescheduleTarget.booking_date)
+  const keepFrase=Boolean(rescheduleTarget)&&!outraHora&&!outroDia&&/\b(vou no (mesmo )?horario (que )?(eu )?(marquei|agendei|tinha|ja tinha|combinamos)|vou no mesmo horario|(entao |fica |deixa |continua )?garantido|deixa (o mesmo|mantido)|fica (o mesmo|mantido))\b/.test(normalizedQuestion)
+  if((keepSignal||pediuOMesmo||keepFrase)&&keepTarget){
    reply=`Perfeito! 😊 Então fica mantido: ${formatDateBR(keepTarget.booking_date)} às ${String(keepTarget.start_time).slice(0,5)} (${keepTarget.service_name}). Te espero!`
    actions=[]
    handoff=false
@@ -3222,7 +3249,19 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    // v29.322.0 — caso Fernando (30/10/2026, 07h36): "Blz" à pergunta "Mudo seu agendamento…? Responda sim ou não."
    // recebeu "Só confirmando…" de novo. Concordância curta também é sim.
    const okCurto=/^(blz|beleza|ok|okay|pode|fechado|fechou|combinado|certo|bora|show|perfeito|isso ai|joia|top)[\s!.,]*$/.test(normalizedQuestion.trim())
-   if((simpleYes||okCurto)&&!simpleNo){
+   // v29.385.0 — caso Calvin (27/11/2026, 15h18): entre a pergunta e o "Sim", o Juliano já tinha passado o
+   // horário à mão para terça 16:00 — e saiu "Mudei seu agendamento de terça (01/12) às 16:00 para terça
+   // (01/12) às 16:00". Se o agendamento já está no horário pedido, só confirma.
+   const jaNoHorario=!!target&&String(target.booking_date)===String(next.pending_reschedule_new_date)&&String(target.start_time||'').slice(0,5)===String(next.pending_reschedule_new_time||'').slice(0,5)
+   if((simpleYes||okCurto)&&!simpleNo&&jaNoHorario&&!wantsServiceChange){
+    reply=`Tudo certo! Seu agendamento já está para ${formatDateBR(target.booking_date)} às ${String(target.start_time).slice(0,5)}. Te espero na Barbearia do Ju.`
+    handoff=false
+    next.pending_reschedule_booking_id=null
+    next.pending_reschedule_new_date=null
+    next.pending_reschedule_new_time=null
+    next.date=null
+    next.time=null
+   }else if((simpleYes||okCurto)&&!simpleNo){
     const {data:rescheduledRows,error:rescheduleError}=await supabase.rpc('phone_reschedule_booking',{p_phone:verifiedPhone,p_booking_id:next.pending_reschedule_booking_id,p_new_booking_date:next.pending_reschedule_new_date,p_new_start_time:next.pending_reschedule_new_time,p_extend_close_minutes:60})
     const rescheduled=Array.isArray(rescheduledRows)?rescheduledRows[0]:rescheduledRows
     if(rescheduleError||!rescheduled){

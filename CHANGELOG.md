@@ -1,3 +1,36 @@
+## 29.385.0 — JuIA: desistir de remarcar, remarcar para o mesmo horário e áudio gravado sem querer (casos Anderson, Calvin e Magno, 27/11)
+
+Revisão diária de 28/11/2026 (conversas de 27/11 08h30 → 28/11 13h). 18 conversas, 3 erros reais, os três
+corrigidos no `ju-ia-site`. Simulador: cenários 163, 164 e 165, que falham no código antigo e passam no novo.
+
+- **Caso Anderson (27/11, 17h32):** quis remarcar o corte de sábado 14:20 para segunda. Ouviu que segunda não
+  abre e respondeu *"Deixa para amanhã então garantido"*, e a JuIA disse *"14:20 não está disponível amanhã"*,
+  porque o horário dele mesmo sai da lista de alternativas da remarcação (v29.299.0). Em seguida *"Vou no
+  horário que eu marquei"* caiu no "me embolei", e o Juliano teve de entrar. Agora, com uma remarcação em
+  andamento, "garantido", "vou no horário que marquei", "vou no mesmo horário" e "fica/deixa o mesmo" (sem
+  horário novo e sem outro dia na frase) são desistir de remarcar. O horário fica e o estado é limpo. Ampliei
+  a regra de "manter" que já existia (v29.74.0/v29.299.0) em vez de criar outra, para ficar num lugar só.
+- **Caso Calvin (27/11, 15h18):** entre a pergunta "mudar de hoje 16:00 para terça 16:00?" e o "Sim" dele, o
+  Juliano já tinha passado o horário à mão. Saiu *"Mudei seu agendamento de terça (01/12) às 16:00 para terça
+  (01/12) às 16:00"*. Agora, se o agendamento já está no horário pedido, a JuIA só confirma ("já está para…")
+  e não chama a remarcação.
+- **Caso Sr Magno (27/11, 14h45):** chegou um áudio de mais de 100 palavras gravado sem querer (conversa no
+  ambiente sobre cor do cabelo e "puxar o lado"). O "pode ser" do meio do falatório contou como pedido de agenda,
+  e a JuIA perguntou se cancelava o horário de quinta dele. Agora áudio transcrito com 25 palavras ou mais e
+  **nenhuma** palavra de atendimento (dia, horário, serviço, marcar, cancelar, chegar, preço, Pix, saudação,
+  "queria", "consegue"…) fica sem resposta, e o Juliano recebe um push para ouvir. Áudio curto e áudio com
+  pedido seguem o fluxo normal (cenário 165b: "consegue me atender lá pelas cinco e meia").
+- **Cauã (28/11):** marcou às 10h18 para as 13:00 e foi marcado como falta. A pedido do Juliano entrou no
+  `sinal_fixo`, mas chegou atrasado, foi atendido, o agendamento voltou para confirmado e ele saiu da lista.
+  A JuIA não errou nessa conversa.
+- Conferido sem erro: Josue (10:40 de sexta, sozinho), Frei (10:00 com lavagem e sobrancelha, a JuIA avisou que
+  10:20 não cabia), Kelvin (elogiou o convite de retorno), João (áudio "eu te aviso"), Caio e Alessio (Pix
+  repassado ao Juliano). Dorta: "Dia 4" respondendo a uma lista em que a opção 4 era 18:30 foi lido como sexta
+  04/12 às 18:30. Bateu com o que ele queria e o Juliano fechou à mão, então ficou como observação.
+- **As 16 falhas do simulador já existiam antes desta mudança**, conferido rodando o código antigo no mesmo
+  momento (sábado, dependem do dia da semana): 3, 29, 30c, 40, 79b, 79c, 81a, 94, 95a, 112a, 124, 144a, 144b e
+  160a-c. Vale olhar numa terça se elas somem. 79b é justamente o "manter" do caso Filipe e falhava antes desta mudança.
+
 ## 29.384.0 — JuIA: "só a barba, mas tá barba e cabelo" e "fica qnt?" (casos Maiko e Lucas, 26/11)
 
 Revisão diária de 27/11/2026 (conversas de 26/11 12h → 27/11 08h30). 15 conversas, 2 erros reais, os dois
