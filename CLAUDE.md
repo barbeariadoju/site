@@ -201,6 +201,10 @@ Se uma auditoria apontar estes itens como pendência, a auditoria está errada.
   **O PRESENTE DE ANIVERSÁRIO FOI ENCERRADO em 01/12/2026 (v29.387.0, pedido do Juliano):** o aniversariante
   recebe só o parabéns, sem presente, prazo ou link. Os 4 presentes prometidos antes valem até a data dita,
   sem lembrete. Não religar o `grant_birthday_benefit` nem o lembrete sem o Juliano pedir.
+- **Postagem automática em rede social DESLIGADA** (Juliano, 01/12/2026, v29.388.0): o conteúdo gerado sozinho
+  saía genérico. Instagram, Facebook e Status do WhatsApp só levam o que ele mandar, quando ele mandar. Os crons
+  `bdj-content-generate-*` e a tarefa `crivo-conteudo-8h05` estão desligados. Não religar, não sugerir "volta o
+  gerador" e não gerar post por conta própria no plano do dia.
 - **Clube do Ju (assinatura, v29.233.0, lançamento 01/10/2026) tem regra aprovada pelo Juliano em
   24/09/2026:** só terça a quinta; horário do Clube marcado com **mínimo 7 e máximo 30 dias** de
   antecedência; cancelar com menos de 24h ou faltar = visita usada;

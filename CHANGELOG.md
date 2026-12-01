@@ -1,3 +1,20 @@
+## 29.388.0 — Postagens automáticas desligadas: Instagram, Facebook e Status do WhatsApp só com o que o Juliano mandar
+
+Pedido do Juliano (01/12/2026): o conteúdo gerado sozinho estava genérico, com fotos sem sentido e frases fracas.
+*"Quero que poste só o que eu mandar e quando eu mandar."*
+
+- **Desligados no banco** (`cron.job`, `active=false`): `bdj-content-generate-daily` (11h UTC, todo dia),
+  `bdj-content-generate-domingo` e `bdj-content-generate-segunda` (sábado). Esses três criavam os rascunhos diários.
+- **Desligada a tarefa agendada `crivo-conteudo-8h05`**, que revisava e agendava esses rascunhos sozinha.
+- **Fila conferida:** nenhum post agendado, aprovado ou em rascunho. Os de hoje (01/12) já tinham saído.
+- **Mantido de propósito:** o `bdj-content-publish-scheduled` continua ligado. Ele só publica o que estiver
+  com status `agendado`, e agora só entra nessa fila o que o Juliano mandar. É ele que permite agendar para um
+  horário escolhido. Também continuam o `bdj-social-sync` e o `bdj-insights-weekly`, que só leem métricas e
+  não publicam.
+- **Para religar:** `select cron.alter_job(job_id := j, active := true) from unnest(array[10,45,46]) j;`
+  Só com pedido do Juliano.
+- Nada de código mudou; versão registrada para a mudança ficar no histórico.
+
 ## 29.387.0 — Presente de aniversário encerrado: o aniversariante recebe só o parabéns
 
 Pedido do Juliano (01/12/2026): *"pare com os presentes de aniversário, vamos manter somente as felicitações"*.
