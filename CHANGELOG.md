@@ -1,3 +1,40 @@
+## 29.386.0 — JuIA: o "1" do menu virou nota da pesquisa, "dia 12 de dezembro no sábado" virou 05/12 e confirmar o próprio horário pendurava um cancelamento (casos Matheus, Calvin e Magno)
+
+Revisão diária de 01/12/2026 (conversas de 28/11 13h → 01/12 09h30), com prioridade para a conversa do Matheus
+pedida pelo Juliano. 9 conversas, 3 erros reais, os três corrigidos. Simulador: cenários 166 e 167c falham no
+código antigo e passam no novo; unitário novo `tests/unit/pergunta-mais-recente.spec.js`.
+
+- **Caso Matheus (01/12, 09h22):** pediu "o dia 12 de dezembro no sábado, mesmo horário 08h30". Dois erros na
+  mesma conversa:
+  1. A JuIA respondeu primeiro "No sábado (05/12), estes são os horários…". "12 de dezembro" (mês por extenso)
+     não era lido como data, então o "sábado" da frase ganhava e virava o sábado mais próximo. Agora
+     `diaPedidoNaMensagem` lê "N de <mês>" antes do dia da semana (`ju-ia-site`).
+  2. Na segunda resposta ela acertou o 12/12 e perguntou "1 — Corte / 2 — Corte + barba / 3 — Só a barba".
+     Ele respondeu **"1"** e recebeu "Que ótimo saber disso! … deixe sua avaliação no Google". A pesquisa do
+     comprovante de 28/11 ainda estava aberta, e a regra da v29.90.0 (caso Walter) achou que ela era a pergunta
+     mais recente. Essa regra só olhava se o cliente tinha escrito algo **há mais de 90 s** depois da pesquisa,
+     e a conversa inteira de hoje durou 48 s. O horário não foi reservado. Agora pergunta da JuIA feita depois
+     da pesquisa sempre leva o número, por mais rápida que seja a conversa
+     (`_shared/pergunta-mais-recente.ts`, `whatsapp-webhook`). O caso Walter continua igual: pergunta velha da
+     JuIA e pesquisa nova, a pesquisa ganha.
+  - **Reserva feita à mão na revisão:** sábado 12/12 às 08:30, Corte de cabelo (R$ 50), canal `juia_whatsapp`.
+    O estado da conversa foi fechado para a JuIA não reservar de novo.
+- **Casos Calvin (30/11, 16h47) e Magno (30/11, 19h04):** Calvin respondeu "1" ao lembrete de presença e Magno
+  escreveu "Fica confirmado para dia 3/12 as 15:45 ok". Os dois ouviram "Só confirmando: você já tem um
+  agendamento… É esse mesmo, é um novo horário, ou quer cancelar o antigo?". Pior que a frase: ficou
+  `pending_cancel_booking_id` **pendurado no estado** das duas conversas. Um "sim" depois poderia cancelar o
+  horário do próprio cliente, e o do Calvin era hoje às 16:00. A resposta de "já está reservado" só valia se a
+  reserva tivesse saído da mesma conversa (`state.completed`). Agora pedir o mesmo dia e horário que já está
+  reservado é confirmação. Estados das duas conversas limpos à mão; os dois horários seguem confirmados. O
+  Juliano já tinha respondido os dois.
+- Conferido sem erro: Caio e o comprovante de R$ 50 sem atendimento (repassados ao Juliano), Augusto ("Ok" à
+  confirmação), Angelo (segunda fechada, ofereceu terça; o aviso das 12h de "horário não reservado" é o
+  combinado). Michele: "o cabelo continua no rosto do Enzo", logo depois do "1" ao convite, levou "Vamos
+  marcar!". Era pedido de ajuste e o Juliano respondeu em 5 min. Fica como observação: o handoff de retoque
+  (v29.379.0) não pegou "continua no rosto".
+- **As 3 falhas do simulador (144a/b/c) já existiam antes desta mudança.** Conferido rodando o código antigo, e
+  dependem do dia da semana em que o simulador roda.
+
 ## 29.385.0 — JuIA: desistir de remarcar, remarcar para o mesmo horário e áudio gravado sem querer (casos Anderson, Calvin e Magno, 27/11)
 
 Revisão diária de 28/11/2026 (conversas de 27/11 08h30 → 28/11 13h). 18 conversas, 3 erros reais, os três

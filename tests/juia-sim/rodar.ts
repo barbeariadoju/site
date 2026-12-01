@@ -2282,5 +2282,33 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     ai: { intent: 'availability', reply: 'Consigo sim.', updates: {} }, contexto: ctxCliente('Cliente Teste') })
   checar('165b áudio longo com pedido de horário é respondido', r2.reply !== '', r2.reply)
 }
+// 166. v29.386.0 — caso Matheus (01/12/2026, 09h22): "Queria já deixar marcado o meu para o dia 12 de dezembro no sábado"
+//      ouviu "No sábado (05/12), estes são os horários". Data com dia e mês ditos vence o dia da semana.
+{
+  const sabLonge = somar(proxima(6) === hoje ? somar(hoje, 7) : proxima(6), 7)
+  const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+  const msg = `Queria já deixar marcado o meu para o dia ${Number(sabLonge.slice(8, 10))} de ${meses[Number(sabLonge.slice(5, 7)) - 1]} no sábado`
+  const vagas = { [sabLonge]: ['08:30', '09:50'], [somar(sabLonge, -7)]: ['08:30', '09:50'] }
+  for (const [rot, upd] of [['a', { date: sabLonge }], ['b', { date: somar(sabLonge, -7) }], ['c', {}]] as const) {
+    const r = await turno({ msg, state: {}, ai: { intent: 'availability', reply: 'Vou ver.', updates: upd }, contexto: ctxCliente('Matheus Teste'), vagas })
+    checar(`166${rot} "dia ${sabLonge.slice(8, 10)} de <mês> no sábado" fica no dia dito`, r.state?.date === sabLonge && r.reply.includes(`${sabLonge.slice(8, 10)}/${sabLonge.slice(5, 7)}`), { reply: r.reply, date: r.state?.date })
+  }
+}
+// 167. v29.386.0 — casos Calvin e Magno (30/11/2026): confirmar o MESMO dia e horário já reservado ouvia "você já tem
+//      um agendamento… é esse mesmo, é outro ou quer cancelar o antigo?" e ficava um cancelamento pendurado no estado.
+{
+  const svc = 'Corte de cabelo + Depilação nasal (cera quente) + Depilação orelhas + Pigmentação Capilar (Tintura)'
+  const futuros = [{ id: 'b167', booking_date: dia2, start_time: '15:45:00', service_name: svc, status: 'confirmed', duration_minutes: 120 }]
+  const dm = `${Number(dia2.slice(8, 10))}/${Number(dia2.slice(5, 7))}`
+  const casos: [string, any][] = [
+    ['a', { msg: `Fica confirmado para dia ${dm} as 15:45  ok`, state: {}, ai: { intent: 'book', reply: 'Certo.', updates: { date: dia2, time: '15:45', services: svc.split(' + ') } } }],
+    ['b', { msg: `Fica confirmado para dia ${dm} as 15:45  ok`, state: { date: dia2, time: '15:45' }, ai: { intent: 'book', reply: 'Certo.', updates: { date: dia2, time: '15:45', services: ['Corte de cabelo'] } } }],
+    ['c', { msg: '1', state: { date: dia2, time: '15:45', name: 'Calvin' }, history: [{ role: 'assistant', content: 'Oi, Calvin! Amanhã às 15:45, Corte de cabelo, na Barbearia do Ju. Responda com um número: *1* — Confirmo presença *2* — Quero remarcar *3* — Preciso cancelar' }], ai: { intent: 'book', reply: 'Certo.', updates: { date: dia2, time: '15:45', services: ['Corte de cabelo'] } } }],
+  ]
+  for (const [rot, c] of casos) {
+    const r = await turno({ ...c, contexto: ctxCliente('Magno Teste'), futuros, vagas: { [dia2]: ['15:45'] } })
+    checar(`167${rot} confirmar o horário que já tem não pergunta se cancela`, !/cancelar o antigo|é esse mesmo|cancele/.test(r.reply) && !r.state?.pending_cancel_booking_id && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), { reply: r.reply, pend: r.state?.pending_cancel_booking_id })
+  }
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

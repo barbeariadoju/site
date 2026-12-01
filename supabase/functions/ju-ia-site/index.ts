@@ -247,6 +247,17 @@ const diaPedidoNaMensagem=(text:string):string|null=>{
    if(!isNaN(chk.getTime())&&chk.toISOString().slice(0,10)===iso)return iso
   }
  }
+ // v29.386.0 — caso Matheus (01/12/2026, 09h22): "para o dia 12 de dezembro no sábado" virou o sábado mais
+ // próximo (05/12) — o mês por extenso não era lido e o "sábado" da frase ganhava. Dia + mês ditos vencem.
+ const MESES_EXT=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro']
+ const mExt=q.match(new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${MESES_EXT.join('|')})\\b`))
+ if(mExt){
+  const dd=Number(mExt[1]),mm=MESES_EXT.indexOf(mExt[2])+1,t=today(),pad=(n:number)=>String(n).padStart(2,'0')
+  let iso=`${t.slice(0,4)}-${pad(mm)}-${pad(dd)}`
+  if(iso<t)iso=`${Number(t.slice(0,4))+1}-${pad(mm)}-${pad(dd)}`
+  const chk=new Date(iso+'T12:00:00-03:00')
+  if(dd>=1&&dd<=31&&!isNaN(chk.getTime())&&chk.toISOString().slice(0,10)===iso)return iso
+ }
  // v29.260.0 — caso Paulo (29/09/2026, 10h02): "dia 15 as 18:00" (sem mês) não era lido, o modelo
  // saltou o dia 15 (fechado pela viagem) e reservou terça 20/10 sem dizer nada. "dia N" = a próxima
  // vez que o dia N chega (este mês se ainda não passou, senão o mês seguinte).
@@ -5961,7 +5972,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // agendamento que a propria conversa tinha acabado de criar e perguntou "e esse mesmo, e
   // novo, ou cancelar?". Se o conflito e o agendamento desta conversa (state.completed no
   // mesmo dia/horario), a resposta certa e "ja esta reservado".
-  if(conflicting&&state?.completed&&String(conflicting.start_time||'').slice(0,5)===String(next.time||state?.time||'')){
+  // v29.386.0 — casos Calvin (30/11, 16h47: "1" do lembrete) e Magno (30/11, 19h04: "Fica confirmado para dia
+  // 3/12 as 15:45 ok"): pedir o MESMO dia e horário que já está reservado é confirmar, não pedir outro. Saía "você
+  // já tem um agendamento… é esse mesmo, é outro ou quer cancelar o antigo?" e o pending_cancel_booking_id ficava
+  // pendurado no estado — o "sim" seguinte cancelaria o horário do próprio cliente.
+  const mesmoHorarioReservado=!!conflicting&&!!next.time&&String(conflicting.start_time||'').slice(0,5)===String(next.time).slice(0,5)
+  if(conflicting&&(state?.completed||mesmoHorarioReservado)&&String(conflicting.start_time||'').slice(0,5)===String(next.time||state?.time||'').slice(0,5)){
    // v29.180.0 — caso Breno (11/09/2026, 14h54): logo depois do "Reservado! (Corte)" ele pediu
    // "marcar cabelo e sobrancelha" e recebeu "Já está reservado (Corte de cabelo)" — a sobrancelha
    // foi ignorada e o Juliano incluiu na mão. Serviço citado que NÃO está na reserva é pedido de
