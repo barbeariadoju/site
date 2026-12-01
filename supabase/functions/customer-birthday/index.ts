@@ -79,9 +79,9 @@ Deno.serve(async (request: Request) => {
     // conta da casa junto com um serviço pago, até 30 dias depois do aniversário. Antes a
     // mensagem prometia "um serviço extra" sem dizer qual nem até quando, e nada no painel
     // lembrava. Sem o registro, não promete nada: o presente só é anunciado se existe.
-    const { data: validoAte, error: grantError } = await admin.rpc('grant_birthday_benefit', { p_customer_id: c.customer_id })
-    if (grantError || !validoAte) { failed++; console.error('[customer-birthday] presente não registrado', c.customer_id, grantError); continue }
-    const text = textoAniversario({ nome: c.name, validoAte: String(validoAte) })
+    // v29.387.0 — presente ENCERRADO (Juliano, 01/12/2026): só o parabéns. Não chama mais o
+    // grant_birthday_benefit; ver _shared/beneficios.ts.
+    const text = textoAniversario({ nome: c.name })
     try {
       // v29.272.0 — ritmo humano (_shared/humano.ts): "digitando…" e 15-30 s entre um parabéns e outro.
       if (sent > 0) await pausaEntreEnvios()
@@ -97,9 +97,8 @@ Deno.serve(async (request: Request) => {
 
       await admin.from('whatsapp_messages').insert({ phone, direction: 'out', body: semEmoji(text), sent_by: 'bot', evolution_message_id: sentMessageId })
       await admin.from('whatsapp_conversations').upsert({ phone, human_takeover: false, last_message_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'phone' })
-      await admin.from('customer_outreach_log').insert({ customer_id: c.customer_id, phone, kind: 'birthday', channel: 'whatsapp', details: { presente_ate: String(validoAte) } })
+      await admin.from('customer_outreach_log').insert({ customer_id: c.customer_id, phone, kind: 'birthday', channel: 'whatsapp', details: { so_parabens: true } })
       await admin.from('customer_profiles').update({ last_contact_at: new Date().toISOString() }).eq('id', c.customer_id)
-      await admin.from('customer_benefits').update({ notified_at: new Date().toISOString() }).eq('kind', 'aniversario').eq('customer_id', c.customer_id).is('notified_at', null)
       sent++
     } catch (sendError) {
       failed++

@@ -1,3 +1,22 @@
+## 29.387.0 — Presente de aniversário encerrado: o aniversariante recebe só o parabéns
+
+Pedido do Juliano (01/12/2026): *"pare com os presentes de aniversário, vamos manter somente as felicitações"*.
+
+- **Mensagem de aniversário** (`_shared/beneficios.ts`, `customer-birthday`): agora é só o parabéns, sem
+  presente, prazo ou link. A function não chama mais o `grant_birthday_benefit`, então nenhum presente novo é
+  registrado.
+- **Lembrete do presente** (`benefits-dispatch`, passo 3): desligado (limite 0).
+- **Os 4 presentes já prometidos** (válidos de 03/12 a 31/12) continuam valendo até a data dita a cada cliente.
+  Foi palavra dada por escrito, e retirar depois seria pior que o custo de quatro sobrancelhas. Eles não recebem
+  mais lembrete. O "Aplicar" do Concluir continua funcionando para esses quatro.
+- **Site:** saiu da tela de agendamento (`/agendar/horario/`) a frase "ganhe um presente especial… um serviço
+  extra por nossa conta". O campo de data de aniversário ficou, porque é o que permite mandar o parabéns. O
+  regulamento `/beneficios.html` diz que o presente foi encerrado e explica a regra dos já prometidos. A
+  `privacidade.html` passou a falar em "mensagem de aniversário".
+- A indicação não mudou.
+- Teste `tests/unit/beneficios.spec.js` atualizado: o texto de aniversário não pode citar presente, prazo,
+  desconto nem link.
+
 ## 29.386.0 — JuIA: o "1" do menu virou nota da pesquisa, "dia 12 de dezembro no sábado" virou 05/12 e confirmar o próprio horário pendurava um cancelamento (casos Matheus, Calvin e Magno)
 
 Revisão diária de 01/12/2026 (conversas de 28/11 13h → 01/12 09h30), com prioridade para a conversa do Matheus

@@ -198,6 +198,9 @@ Se uma auditoria apontar estes itens como pendência, a auditoria está errada.
   conclui e paga; até 3 créditos/mês. Aplicação no Concluir pelo desconto manual com motivo
   "Presente de aniversário" / "Indicação: …" — o gatilho `benefits_on_booking_completed` dá a
   baixa por esse texto: **não renomear esses motivos**. Mudou regra → muda o regulamento junto.
+  **O PRESENTE DE ANIVERSÁRIO FOI ENCERRADO em 01/12/2026 (v29.387.0, pedido do Juliano):** o aniversariante
+  recebe só o parabéns, sem presente, prazo ou link. Os 4 presentes prometidos antes valem até a data dita,
+  sem lembrete. Não religar o `grant_birthday_benefit` nem o lembrete sem o Juliano pedir.
 - **Clube do Ju (assinatura, v29.233.0, lançamento 01/10/2026) tem regra aprovada pelo Juliano em
   24/09/2026:** só terça a quinta; horário do Clube marcado com **mínimo 7 e máximo 30 dias** de
   antecedência; cancelar com menos de 24h ou faltar = visita usada;

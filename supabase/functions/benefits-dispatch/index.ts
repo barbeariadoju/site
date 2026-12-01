@@ -96,7 +96,10 @@ Deno.serve(async (request: Request) => {
   out.creditos_indicacao = credRes
 
   // 3. lembrete do presente de aniversário (7 dias antes de vencer, uma vez)
-  const { data: lembrar } = await admin.from('customer_benefits')
+  // v29.387.0 — DESLIGADO: presente de aniversário encerrado (Juliano, 01/12/2026). Os presentes já
+  // prometidos seguem valendo até a data dita, mas sem lembrete. Limite 0 = nenhuma linha.
+  const LEMBRETES_ANIVERSARIO_POR_DIA = 0
+  const { data: lembrar } = LEMBRETES_ANIVERSARIO_POR_DIA === 0 ? { data: [] as any[] } : await admin.from('customer_benefits')
     .select('id, phone, valid_until, customer_profiles(name)')
     .eq('kind', 'aniversario').eq('status', 'available').is('reminded_at', null)
     .lte('valid_until', em7).gte('valid_until', hojeSP).limit(20)

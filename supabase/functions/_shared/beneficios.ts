@@ -19,13 +19,14 @@ const ola = (nome: unknown) => { const n = primeiroNome(nome); return n ? `Olá,
 // 'YYYY-MM-DD' → 'dd/mm'
 export const ddmm = (iso: string) => { const [, m, d] = String(iso || '').slice(0, 10).split('-'); return d && m ? `${d}/${m}` : '' }
 
-export const textoAniversario = (p: { nome?: string | null; validoAte: string }) => [
+// v29.387.0 — PRESENTE DE ANIVERSÁRIO ENCERRADO (Juliano, 01/12/2026: "pare com os presentes de aniversário,
+// vamos manter somente as felicitações"). A mensagem é só o parabéns: sem presente, sem prazo, sem link de
+// agendar. Os 4 presentes já prometidos antes de 01/12 continuam valendo até a data dita a cada um (palavra dada),
+// mas não recebem mais lembrete. Não religar sem o Juliano pedir.
+export const textoAniversario = (p: { nome?: string | null }) => [
   `${ola(p.nome)} A Barbearia do Ju deseja a você um feliz aniversário.`,
   '',
-  `Para comemorar, a sobrancelha é por nossa conta em um atendimento até ${ddmm(p.validoAte)}, junto com o seu corte ou a sua barba. O presente já está registrado no seu cadastro: não precisa pedir, é aplicado no dia.`,
-  '',
-  `Para agendar, é só me responder aqui ou usar o site: ${AGENDAR_URL}`,
-  `Regras do presente: ${REGULAMENTO_URL}`,
+  'Que o novo ano venha com saúde, alegrias e muitas conquistas. Um abraço, Juliano.',
 ].join('\n')
 
 export const textoLembreteAniversario = (p: { nome?: string | null; validoAte: string }) => [

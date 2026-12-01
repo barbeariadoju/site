@@ -9,7 +9,7 @@ import {
 
 const semEmojiExceto = (t) => t.replace(/🙏/gu, '');
 const todos = [
-  textoAniversario({ nome: 'RAFAEL souza', validoAte: '2026-10-19' }),
+  textoAniversario({ nome: 'RAFAEL souza' }),
   textoLembreteAniversario({ nome: 'Rafael', validoAte: '2026-10-19' }),
   textoConviteIndicacao({ nome: 'Rafael', codigo: 'ju6xst' }),
   textoCreditoIndicador({ nome: 'Rafael', indicado: 'jessica lima', validoAte: '2026-11-18' }),
@@ -23,14 +23,13 @@ describe('textos de benefícios', () => {
     }
   });
 
-  it('aniversário diz o presente, o prazo e onde estão as regras', () => {
+  // v29.387.0 — presente encerrado (Juliano, 01/12/2026): o aniversário é só parabéns.
+  it('aniversário é só o parabéns: sem presente, sem prazo, sem link', () => {
     const t = todos[0];
     expect(t).toMatch(/^Olá, Rafael\./);
-    expect(t).toContain('sobrancelha é por nossa conta');
-    expect(t).toContain('até 19/10');
-    expect(t).toContain('junto com o seu corte ou a sua barba');
-    expect(t).toContain(REGULAMENTO_URL);
-    expect(t).not.toMatch(/serviço extra/i); // a promessa vaga que motivou a versão
+    expect(t).toContain('feliz aniversário');
+    expect(t).not.toMatch(/presente|sobrancelha|por nossa conta|serviço extra|desconto|até \d{2}\/\d{2}/i);
+    expect(t).not.toMatch(/https?:\/\//);
   });
 
   it('convite de indicação leva o link pessoal com o código e as duas pontas do benefício', () => {
@@ -51,11 +50,11 @@ describe('textos de benefícios', () => {
 
   it('tratamento no cadastro não vira nome (caso "Sr Magno")', () => {
     expect(textoConviteIndicacao({ nome: 'Sr Magno', codigo: 'JU2345' })).toMatch(/^Olá, Magno\./);
-    expect(textoAniversario({ nome: 'Dr. paulo spina', validoAte: '2026-10-19' })).toMatch(/^Olá, Paulo\./);
+    expect(textoAniversario({ nome: 'Dr. paulo spina' })).toMatch(/^Olá, Paulo\./);
   });
 
   it('sem nome não deixa vírgula solta', () => {
-    expect(textoAniversario({ nome: '', validoAte: '2026-10-19' })).toMatch(/^Olá\. A Barbearia/);
+    expect(textoAniversario({ nome: '' })).toMatch(/^Olá\. A Barbearia/);
   });
 
   it('utilitários', () => {
