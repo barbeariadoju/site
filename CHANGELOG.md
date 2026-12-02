@@ -1,3 +1,43 @@
+## 29.389.0 — JuIA: retorno depois do atendimento virou oferta de horário, "não agendei nada" e "falar com um atendente" foram ignorados (caso Augusto); trava do áudio sem pedido nunca disparava
+
+Revisão diária de 02/12/2026 (conversas de 01/12 06h → 02/12 08h). 16 conversas, 1 com erro real (Augusto, três
+respostas erradas seguidas) e 1 defeito escondido achado na investigação. Simulador: cenário novo 168 (a–f),
+**426 ok**; unitários novos em `tests/unit/leitura-cliente.spec.js`.
+
+- **Caso Augusto (01/12, 21h47–21h50):** fez platinado às 13h45 e, à noite, mandou a foto do cabelo com matizador
+  ruivo e um áudio contando que gostou do resultado. A JuIA:
+  1. leu a foto como "foto de referência" e abriu a agenda de amanhã;
+  2. respondeu ao áudio "Sim! amanhã às 13:45 está livre para Sobrancelha + Barba Express + Corte", montado com o
+     orçamento que ele pediu **de manhã**, que ainda estava no estado da conversa;
+  3. repetiu a mesma oferta para "Não agendei nada, só mandei um feedback";
+  4. e de novo para "Falar com um atendente" (a sugestão do próprio WhatsApp), porque o "um" no meio quebrava a
+     leitura de pedido de gente.
+  O Juliano respondeu às 5h42.
+  **Correção (`ju-ia-site` + `_shared/leitura-cliente.ts`):**
+  - `negaPedidoDeHorario`: "não agendei nada", "só mandei um feedback", "não é pra agendar" encerram a oferta,
+    limpam data/horário/serviços do estado, respondem "Entendi, desculpe a confusão. Obrigado pelo retorno, vou
+    repassar ao Juliano." e mandam push. Se a mesma frase traz dia ou hora, segue o atendimento normal.
+  - `retornoDoAtendimento`: foto, ou fala de elogio/resultado sem pedido de agenda, de quem teve atendimento
+    **concluído hoje ou ontem e não tem horário marcado** fica sem resposta da JuIA, e o Juliano recebe push
+    ("Retorno do atendimento — responda você"). Retorno é conversa pessoal, e foi ele quem respondeu de manhã.
+    Elogio com pedido ("ficou top, tem horário sábado?") segue o fluxo.
+  - "Falar com um/uma atendente/pessoa" agora é handoff.
+- **Defeito escondido: a trava do áudio sem pedido (v29.385.0, caso Magno) nunca disparou.** Ela procurava o
+  "🎙️" no começo da mensagem, mas o `whatsapp-webhook` manda o texto transcrito **sem** esse prefixo (ele só vai
+  para o `whatsapp_messages`). No simulador passava porque o cenário escrevia o prefixo. Agora o webhook manda
+  `audio: true` e `foto: true` junto da mensagem. Consequência a observar: a partir de hoje, áudio longo (25+
+  palavras) sem nenhuma palavra de atendimento fica sem resposta e vira push, como a v29.385.0 pretendia.
+- **Sem erro nas outras conversas:** Tatiane (convite → reservou quarta 08:30), Calvin (remarcou 16:00 → quarta
+  09:10), Angelo (lista de espera → o radar ofereceu o horário vago das 16:00 e ele aceitou), Diego, Fernando,
+  Matheus (já corrigido na 29.386.0).
+- **Teste e2e instável:** `/agendar/horario/ carrega direto` falhou duas vezes no `npm test` completo e passou
+  rodando sozinho; nada desta versão toca o site. Fica anotado.
+
+**Agenda (02/12, pedido do Juliano, sem código):** nenhum serviço termina depois das 17h, terça a sexta, até ele
+avisar. 64 bloqueios em `schedule_blocks` (17:00–23:59, 02/12/2026 → 31/03/2027) com o motivo "Sem atendimento
+depois das 17h (pedido do Juliano, 02/12/2026)". Para desfazer: apagar pelos que têm esse motivo. Os horários já
+marcados depois das 17h não foram mexidos.
+
 ## 29.388.0 — Postagens automáticas desligadas: Instagram, Facebook e Status do WhatsApp só com o que o Juliano mandar
 
 Pedido do Juliano (01/12/2026): o conteúdo gerado sozinho estava genérico, com fotos sem sentido e frases fracas.

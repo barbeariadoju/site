@@ -2426,6 +2426,10 @@ Deno.serve(async (request: Request) => {
               history,
               verified_phone: phone,
               whatsapp_name: pushName,
+              // v29.389.0 — o texto vai sem o "🎙️"/"📷" do whatsapp_messages; sem estes dois avisos a trava do
+              // áudio sem pedido (v29.385.0) nunca disparava, e a JuIA não sabia que a mensagem era uma foto.
+              audio: audioTranscribed,
+              foto: imageDescribed,
             }),
           // v29.170.0 — caso Venilson (10/09/2026, 21h50): a JuIA levou 16 s pra responder "Vou para
           // Bragança sábado" (consultou agenda, RESERVOU sábado 14:15 e montou a confirmação), o

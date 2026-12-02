@@ -369,3 +369,25 @@ describe('perguntaDeCatalogoComAlternativa (caso Fábio, 18/11/2026)', () => {
     expect(perguntaDeCatalogoComAlternativa('voces fazem progressiva?')).toBe(false);
   });
 });
+
+// v29.389.0 — caso Augusto (01/12/2026, 21h47-21h50): retorno depois do atendimento virou oferta de horário.
+import { retornoDoAtendimento, negaPedidoDeHorario } from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('retorno depois do atendimento (caso Augusto, 01/12)', () => {
+  it('"gostei muito do resultado" do matizador é retorno, não pedido', () => {
+    expect(retornoDoAtendimento('boa noite, ju, tudo bem? eu comprei um matizador ruivo e, cara, eu gostei muito do resultado')).toBe(true);
+    expect(retornoDoAtendimento('ficou muito bom o corte, obrigado')).toBe(true);
+  });
+  it('retorno com pedido de horário segue pro atendimento', () => {
+    expect(retornoDoAtendimento('gostei muito, quero marcar o proximo')).toBe(false);
+    expect(retornoDoAtendimento('ficou top, tem horario sabado?')).toBe(false);
+  });
+  it('"não agendei nada, só mandei um feedback" é recusa', () => {
+    expect(negaPedidoDeHorario('nao agendei nada, so mandei um feedback')).toBe(true);
+    expect(negaPedidoDeHorario('nao quero agendar nada')).toBe(true);
+    expect(negaPedidoDeHorario('quero agendar pra sexta')).toBe(false);
+  });
+  it('"Falar com um atendente" é pedido de gente', () => {
+    expect(pedeFalarComJuliano('falar com um atendente')).toBe(true);
+    expect(pedeFalarComJuliano('quero falar com uma pessoa')).toBe(true);
+  });
+});

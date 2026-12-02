@@ -51,6 +51,9 @@ export const pisoDeHorario = (q: string): string => {
 export const pedeFalarComJuliano = (q: string, julianoNaUltimaFala = false): boolean => {
   const t = String(q || '')
   if (/\b(falo|falar|fala|converso|conversar|conversa|trato|tratar)\s+(direto\s+|diretamente\s+|pessoalmente\s+)?com\s+(o\s+)?(juliano|ju|barbeiro|dono|proprio juliano|voce mesmo|vc mesmo|humano|uma pessoa|pessoa|atendente|alguem)\b/.test(t)) return true
+  // v29.389.0 — caso Augusto (01/12/2026, 21h50): "Falar com um atendente" (sugestão do próprio WhatsApp) não casava
+  // por causa do "um" e recebeu a mesma oferta de horário de novo.
+  if (/\b(falar|conversar|falo|converso)\s+com\s+(um|uma|o|a)\s+(atendente|pessoa|humano|barbeiro|responsavel)\b/.test(t)) return true
   if (/\b(e|eh)\s+(o\s+)?(juliano|ju)\s+(mesmo|que (esta|ta) (falando|respondendo))\s*\?/.test(t)) return true
   if (julianoNaUltimaFala && /\b(falar|conversar|falo|converso)\s+(direto\s+)?com\s+ele\b/.test(t)) return true
   return false
@@ -425,3 +428,21 @@ export const perguntaDeCatalogoComAlternativa = (q: string): boolean => {
     && trechosDePerguntaDeExistencia(t).length > 0
     && !/\b(quero|queria|gostaria|preciso|marca|marcar|agendar|reserva|reservar)\b/.test(t)
 }
+
+// ---------------------------------------------------------------------------------------------
+// RETORNO DEPOIS DO ATENDIMENTO — v29.389.0, caso Augusto (01/12/2026, 21h47-21h50). Fez platinado à tarde e, à
+// noite, mandou a foto do cabelo com matizador ruivo e um áudio contando que gostou do resultado. A JuIA leu a foto
+// como "foto de referência", abriu a agenda de amanhã e, no áudio, respondeu "Sim! amanhã às 13:45 está livre para
+// Sobrancelha + Barba Express + Corte" (o orçamento que ele pediu de manhã, ainda no estado). "Não agendei nada, só
+// mandei um feedback" recebeu a MESMA oferta, e "Falar com um atendente" também. O Juliano respondeu às 5h42.
+// `retornoDoAtendimento`: fala de quem acabou de ser atendido contando como ficou, sem pedido de horário.
+// `negaPedidoDeHorario`: o cliente diz que não pediu horário nenhum.
+// ---------------------------------------------------------------------------------------------
+const RE_PEDIDO_AGENDA = /\b(marc\w*|agend\w*|reserv\w*|horario|horarios|encaix\w*|vaga|remarc\w*|desmarc\w*|cancel\w*|quanto (custa|fica|e|sai)|qual (o )?(valor|preco)|tem como (fazer|cortar)|consegue me atender|da pra (fazer|cortar))\b/
+export const retornoDoAtendimento = (q: string): boolean => {
+  const t = String(q || '')
+  if (RE_PEDIDO_AGENDA.test(t)) return false
+  return /\b(gostei|amei|curti|adorei|gostaram|elogi\w*|feedback|resultado|ficou (muito |mt |super |bem )?(bom|boa|top|show|lindo|linda|otimo|massa|legal|daora|da hora|perfeito|incrivel|demais|bonito)|ficou (do jeito|como eu)|matizador|tonalizante|obrigad\w* pelo (corte|trabalho|atendimento|capricho)|passando (so )?pra (agradecer|contar|falar))\b/.test(t)
+}
+export const negaPedidoDeHorario = (q: string): boolean =>
+  /\b(nao|n)\s+(agendei|marquei|pedi|quero|to querendo|estou querendo)\s+(nada|horario|agendar|marcar|nenhum)\b|\bso (mandei|enviei|queria mandar|queria contar|passei pra)\b[^?]{0,25}\b(feedback|foto|retorno|mostrar|contar|agradecer)\b|\bnao (e|eh) (pra|para) (agendar|marcar)\b/.test(String(q || ''))

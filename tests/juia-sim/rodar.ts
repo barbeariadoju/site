@@ -2310,5 +2310,25 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     checar(`167${rot} confirmar o horário que já tem não pergunta se cancela`, !/cancelar o antigo|é esse mesmo|cancele/.test(r.reply) && !r.state?.pending_cancel_booking_id && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), { reply: r.reply, pend: r.state?.pending_cancel_booking_id })
   }
 }
+// 168. v29.389.0 — caso Augusto (01/12/2026, 21h47-21h50): platinado à tarde; à noite, foto do matizador ruivo e áudio
+//      "gostei muito do resultado" viraram oferta de amanhã 13:45 com o orçamento da manhã ainda no estado. "Não agendei
+//      nada, só mandei um feedback" e "Falar com um atendente" receberam a MESMA oferta.
+{
+  const stA = { date: hoje, time: '13:45', services: ['Sobrancelha Masculina', 'Barba Express'], name: 'Augusto Teste' }
+  const concluidos = [{ id: 'b168' }]
+  const oferta = { intent: 'availability', reply: 'Sim! amanhã às 13:45 está livre para Sobrancelha Masculina + Barba Express + Corte de cabelo. Quer que eu reserve?', updates: { date: dia1, time: '13:45' } }
+  const rA = await turno({ msg: 'Cliente enviou uma foto de referência. Descrição da imagem: Corte curto com topo texturizado, em tom ruivo/alaranjado uniforme.', state: stA, ai: oferta, contexto: ctxCliente('Augusto Teste'), concluidos, vagas: { [dia1]: ['13:45'] } })
+  checar('168a foto depois do atendimento (sem horário marcado) fica sem resposta', rA.reply === '' && !rA.state?.time, rA.reply)
+  const rB = await turno({ msg: 'Boa noite, Ju, tudo bem? Eu comprei um matizador ruivo e, cara, eu gostei muito do resultado.', state: stA, ai: oferta, contexto: ctxCliente('Augusto Teste'), concluidos, vagas: { [dia1]: ['13:45'] } })
+  checar('168b "gostei do resultado" depois do atendimento não vira oferta', rB.reply === '', rB.reply)
+  const rC = await turno({ msg: 'Não agendei nada, só mandei um feedback', state: { ...stA, date: dia1 }, ai: oferta, contexto: ctxCliente('Augusto Teste'), vagas: { [dia1]: ['13:45'] } })
+  checar('168c "não agendei nada" encerra a oferta e limpa o estado', /desculpe/i.test(rC.reply) && !/\d{2}:\d{2}|reserv/.test(rC.reply) && !rC.state?.time && !(rC.state?.services || []).length, { reply: rC.reply, st: rC.state })
+  const rD = await turno({ msg: 'Falar com um atendente', state: { ...stA, date: dia1 }, ai: oferta, contexto: ctxCliente('Augusto Teste'), vagas: { [dia1]: ['13:45'] } })
+  checar('168d "Falar com um atendente" é handoff', rD.handoff === true && !/\d{2}:\d{2}/.test(rD.reply), rD.reply)
+  const rE = await turno({ msg: 'Ficou top! Tem horário sábado pra barba?', state: {}, ai: { intent: 'availability', reply: 'No sábado tenho 09:00.', updates: {} }, contexto: ctxCliente('Augusto Teste'), concluidos, vagas: { [dia1]: ['09:00'] } })
+  checar('168e elogio COM pedido de horário segue o atendimento', rE.reply !== '', rE.reply)
+  const rF = await turno({ msg: 'Cliente enviou uma foto de referência. Descrição da imagem: degradê baixo com topo texturizado.', state: {}, ai: { intent: 'availability', reply: 'Consigo te atender amanhã às 09:00.', updates: {} }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['09:00'] } })
+  checar('168f foto de quem NÃO foi atendido agora segue o fluxo normal', rF.reply !== '', rF.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

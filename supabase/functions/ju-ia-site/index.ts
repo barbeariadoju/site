@@ -14,7 +14,7 @@ import { semEmoji } from '../_shared/sem-emoji.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
-import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso } from '../_shared/leitura-cliente.ts'
+import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { textoClubeExplica } from '../_shared/clube-regras.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
@@ -1008,7 +1008,9 @@ Deno.serve(async req=>{
  // falatório valeu como pedido de agenda e a JuIA perguntou se cancelava o horário de quinta dele. Áudio
  // comprido sem NENHUMA palavra de atendimento não é pedido: fica guardado, sem resposta, e o Juliano é avisado
  // para ouvir.
- if(chamadorBackend&&/^\s*🎙/.test(message)){
+ // v29.389.0 — essa trava nunca disparou: o whatsapp-webhook manda o texto transcrito SEM o "🎙️" (o prefixo só vai
+ // pro whatsapp_messages). Agora o webhook avisa com `audio: true`; o prefixo continua valendo pro simulador.
+ if(chamadorBackend&&(body?.audio===true||/^\s*🎙/.test(message))){
   const qAud=normalize(message.replace(/^\s*🎙\S*\s*/,''))
   const palavrasAud=qAud.split(/\s+/).filter(Boolean).length
   const temAtendimento=/\b(marc|agend|reserv|encaix|horari|vaga|hoje|amanha|semana|segunda|terca|quarta|quinta|sexta|sabado|domingo|manha|tarde|noite|cort|barb|sobrancelh|pezinho|lavagem|alisa|selag|luzes|platin|pigment|tintur|cancel|remarc|desmarc|adiant|atras|cheg|vou ai|consigo ir|nao vou|nao consigo|preco|quanto|valor|pix|pagar|pago|paguei|endereco|onde fica|estacion|obrigad|valeu|bom dia|boa tarde|boa noite|atend|consegue|tem como|da pra|queria|quero|gostaria|precis|poderia|saber|meio dia|e meia|pra ai|ate ai)/.test(qAud)
@@ -1021,6 +1023,47 @@ Deno.serve(async req=>{
    if(pushSecretA&&supabaseUrlA&&vpAud)await fetch(`${supabaseUrlA}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecretA},body:JSON.stringify({custom:{title:'🎙️ Áudio sem pedido — a JuIA não respondeu',body:`${String(body?.whatsapp_name||'').trim()||vpAud} mandou um áudio que parece gravado sem querer. Ouça no WhatsApp.`,url:'/admin-mensagens.html?app=1',tag:`audio-sem-pedido-${vpAud}`}})}).catch(()=>{})
    await supabase.from('site_chat_messages').insert([{session_id:sessionId,role:'user',content:message,state}]).then(()=>{})
    return respond({reply:'',intent:'other',state,actions:[],handoff:false})
+  }
+ }
+ // v29.389.0 — caso Augusto (01/12/2026, 21h47-21h50), ver _shared/leitura-cliente.ts (retornoDoAtendimento).
+ // (1) "Não agendei nada, só mandei um feedback" é recusa: limpa a oferta pendurada, pede desculpa e avisa o Juliano.
+ // (2) Foto ou retorno ("gostei do resultado") de quem foi atendido hoje/ontem e não tem horário marcado não é pedido
+ //     de agenda: fica guardado, sem resposta da JuIA, e o Juliano é avisado para responder ele mesmo.
+ if(chamadorBackend){
+  const qPos=normalize(message.replace(/^\s*(🎙|📷)\S*\s*/,''))
+  const ehFotoPos=body?.foto===true||/^cliente enviou (um link com )?uma foto de referencia/.test(qPos)
+  const temDataNaFala=/\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|semana que vem|proxima semana|dia \d{1,2}|\d{1,2}\s*(h|:)\d{0,2})\b/.test(qPos)
+  const negaPos=negaPedidoDeHorario(qPos)&&!temDataNaFala
+  const retornoPos=retornoDoAtendimento(qPos)
+  if(negaPos||ehFotoPos||retornoPos){
+   const vpPos=String(body.verified_phone||'').replace(/\D/g,'')
+   const chave8Pos=vpPos.slice(-8)
+   let atendidoRecente=false,temProximo=false
+   if(chave8Pos.length===8){
+    const ontemPos=new Date(Date.now()-86400000).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'})
+    const [{data:concPos},{data:proxPos}]=await Promise.all([
+     supabase.from('bookings').select('id').eq('status','completed').like('customer_phone',`%${chave8Pos}`).gte('booking_date',ontemPos).limit(1),
+     supabase.rpc('phone_upcoming_bookings',{p_phone:vpPos}),
+    ])
+    atendidoRecente=Array.isArray(concPos)&&concPos.length>0
+    temProximo=Array.isArray(proxPos)&&proxPos.length>0
+   }
+   const silenciaRetorno=!negaPos&&atendidoRecente&&!temProximo&&!temDataNaFala
+   if(negaPos||silenciaRetorno){
+    const limpo:any={...state,date:null,time:null,period:null,services:[],servicos_escolhidos:[],last_question:null,dismissed:true,
+     upsell_offer_options:null,pending_waitlist:null,pending_rebook:undefined,usual_assumed:false}
+    const nomePos=String(body?.whatsapp_name||'').trim()||vpPos
+    const pushSecretP=Deno.env.get('PUSH_WEBHOOK_SECRET'),supabaseUrlP=Deno.env.get('SUPABASE_URL')
+    if(pushSecretP&&supabaseUrlP&&vpPos)await fetch(`${supabaseUrlP}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecretP},body:JSON.stringify({custom:{
+     title:negaPos?'Cliente disse que não pediu horário':'Retorno do atendimento — responda você',
+     body:negaPos?`${nomePos}: "${message.slice(0,90)}". A JuIA parou de oferecer horário.`:`${nomePos} mandou ${ehFotoPos?'uma foto':'um retorno'} depois do atendimento. A JuIA não respondeu.`,
+     url:'/admin-mensagens.html?app=1',tag:`retorno-${vpPos}`}})}).catch(()=>{})
+    const replyPos=negaPos?'Entendi, desculpe a confusão. Obrigado pelo retorno, vou repassar ao Juliano.':''
+    const linhas:any[]=[{session_id:sessionId,role:'user',content:message,state:limpo}]
+    if(replyPos)linhas.push({session_id:sessionId,role:'assistant',content:replyPos,state:limpo,intent:'other'})
+    await supabase.from('site_chat_messages').insert(linhas).then(()=>{})
+    return respond({reply:replyPos,intent:'other',state:limpo,actions:[],handoff:false})
+   }
   }
  }
  const linkMatch=message.match(/(https?:\/\/\S+|www\.\S+)/i)
