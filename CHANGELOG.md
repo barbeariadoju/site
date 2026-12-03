@@ -1,3 +1,17 @@
+## 29.391.0 — JuIA: o "depois das 17h" gravado continuava valendo quando o cliente abriu o horário (caso 03/12, final 0814)
+
+Apontado pelo Juliano com o print, 03/12/2026 13h53. Simulador: cenário novo 170 (a–d), **431 ok** (sem a correção, 170a–c falham).
+
+- **O caso (13h34–13h53):** "Hoje depois das 17:00 você tem horário?" → "Hoje depois das 17h não tenho mais" (certo: agenda vai
+  até 17h). Mas o piso 17h ficou gravado (`piso_horario`, v29.343.0) e "Hoje qual horário teria?" recebeu a mesma negativa;
+  "Agora de tarde não tem nenhum horário?" + "Qualquer horário hoje?" caíram no "me embolei". O dia estava livre das 14h às 15h.
+  Respondi o cliente pelo `whatsapp-send` às 13h54 oferecendo 14h00 ou 14h15 (conversa em atendimento manual).
+- **Correção:** pergunta de horário SEM "depois/após/a partir/mais tarde" que abre o leque ("qual/que/algum/nenhum/qualquer
+  horário", "agora", "de tarde/de manhã") derruba o piso gravado. "Tem amanhã?" sozinho não derruba (170d) — a regra do
+  Juliano de 04/11 (o que o cliente disse vale nas próximas listas) continua.
+- Não corrigido: a resposta de "E amanhã como está sua agenda?" veio com a negativa de hoje repetida na frente (duas respostas
+  juntadas pelo buffer). Menor; volta se reaparecer.
+
 ## 29.390.0 — JuIA: pergunta do período repetida palavra por palavra (caso seu Zé); emoji apagado deixava a frase sem ponto (pesquisa de insatisfação)
 
 Revisão diária de 03/12/2026 (conversas de 02/12 08h → 03/12 10h). Simulador: cenário novo 169, **427 ok**;

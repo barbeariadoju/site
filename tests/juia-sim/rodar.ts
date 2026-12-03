@@ -2339,5 +2339,17 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     ai: { intent: 'availability', reply: 'Certo.', updates: { date: hoje, services: ['Corte de cabelo'] } }, contexto: ctxCliente('José Teste'), vagas: { [hoje]: muitas } })
   checar('169 resposta sem período depois de "manhã ou à tarde?" não repete a pergunta', !/manhã ou à tarde|manhã, tarde/.test(r.reply) && /\d{2}:\d{2}/.test(r.reply), r.reply)
 }
+// 170. v29.391.0 — caso 03/12/2026 (final 0814): "depois das 17:00" gravou o piso; "Hoje qual horário teria?" e "Qualquer
+//      horário hoje?" ouviram "Hoje depois das 17h não tenho mais" de novo, com o dia livre das 14h às 15h.
+{
+  const st = { date: hoje, services: ['Corte de cabelo'], piso_horario: '17:00' }
+  const hist = [{ role: 'user', content: 'Hoje depois das 17:00 você tem horário?' }, { role: 'assistant', content: 'Hoje depois das 17h não tenho mais. Quer que eu veja outro dia?' }]
+  for (const [rot, msg] of [['a', 'Hoje qual horário teria?'], ['b', 'Qualquer horário hoje?'], ['c', 'Agora de tarde não tem nenhum horário?']]) {
+    const r = await turno({ msg, state: st, history: hist, ai: { intent: 'availability', reply: 'Certo.', updates: { date: hoje } }, contexto: ctxCliente('Cliente Teste'), vagas: { [hoje]: ['14:00', '14:15'] } })
+    checar(`170${rot} pergunta aberta derruba o "depois das 17h" gravado`, /14:00/.test(r.reply) && !/depois das 17/.test(r.reply) && !r.state?.piso_horario, r.reply)
+  }
+  const r2 = await turno({ msg: 'Tem amanhã?', state: st, history: hist, ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia1 } }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['10:00', '17:30'] } })
+  checar('170d sem largar a restrição, o piso continua valendo', !/10:00/.test(r2.reply), r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

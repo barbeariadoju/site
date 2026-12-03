@@ -4615,7 +4615,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // o horário pedido: com o dia já combinado, "após às 17h" reservava 17:00 direto (simulador 112b).
  const pisoFalado=!tetoDeHorario&&!tetoInicioAtivo&&Boolean(requestedTimeRaw)&&/\b(apos|depois d[ae]s?|a partir d[ae]s?)\s*(as\s*|das\s*|de\s*)?\d/.test(normalizedQuestion)?requestedTimeRaw:''
  if(pisoFalado)next.piso_horario=pisoFalado
- const pisoAtivo=pisoFalado||(!requestedTimeRaw&&/^\d\d:\d\d$/.test(String(state?.piso_horario||''))?String(state.piso_horario):'')
+ // v29.391.0 — caso 03/12/2026, 13h34-13h53 (final 0814): "Hoje depois das 17:00 você tem horário?" gravou o piso 17h;
+ // depois "Hoje qual horário teria?", "Agora de tarde não tem nenhum horário?" e "Qualquer horário hoje?" continuaram
+ // filtrados por "depois das 17h" — a mesma negativa duas vezes e o "me embolei" na terceira, com o dia livre das 14h às
+ // 15h. Quem pergunta de novo SEM "depois/após", abrindo o horário, largou a restrição: o piso gravado cai.
+ const largouPiso=!pisoFalado&&!requestedTimeRaw&&!/\b(depois|apos|a partir|mais tarde)\b/.test(normalizedQuestion)
+  &&/\b(qual|quais|que|algum|nenhum|qualquer|tem|teria) (outro )?horarios?\b|\bqualquer (hora|um)\b|\bagora\b|\b(de|a|pela|na|nessa|esta|essa) (tarde|manha)\b/.test(normalizedQuestion)
+ if(largouPiso&&state?.piso_horario)next.piso_horario=null
+ const pisoAtivo=pisoFalado||(!largouPiso&&!requestedTimeRaw&&/^\d\d:\d\d$/.test(String(state?.piso_horario||''))?String(state.piso_horario):'')
  const dentroDaRestricao=(dur:number)=>(slots:string[])=>slots.filter((t:string)=>(!pisoAtivo||minHM(t)>=minHM(pisoAtivo))&&(!maxTime||minHM(t)+dur<=minHM(maxTime))&&(!tetoInicioAtivo||(tetoInicio!.inclusivo?minHM(t)<=minHM(tetoInicio!.hora):minHM(t)<minHM(tetoInicio!.hora))))
  const restricaoFalada=maxTime?` que termine antes das ${horaFalada(maxTime)}`:tetoInicioAtivo?` ${tetoInicio!.inclusivo?'até as':'antes das'} ${horaFalada(tetoInicio!.hora)}`:pisoAtivo?` depois das ${horaFalada(pisoAtivo)}`:''
  // v29.234.0 (caso Paulo, 25/09/2026, 09h08): "Amanhã não posso trabalhar 12 hrs / 06 as 06" — número dentro
