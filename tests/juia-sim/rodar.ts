@@ -2330,5 +2330,14 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const rF = await turno({ msg: 'Cliente enviou uma foto de referência. Descrição da imagem: degradê baixo com topo texturizado.', state: {}, ai: { intent: 'availability', reply: 'Consigo te atender amanhã às 09:00.', updates: {} }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['09:00'] } })
   checar('168f foto de quem NÃO foi atendido agora segue o fluxo normal', rF.reply !== '', rF.reply)
 }
+// 169. v29.390.0 — caso seu Zé (02/12/2026, 09h37): "Consigo te atender hoje sim! … manhã ou à tarde?" → "Preciso de
+//      levar esposa supermercado" → a MESMA frase, palavra por palavra. Pergunta do período já feita = mostra horários.
+{
+  const muitas = ['09:00', '09:40', '10:20', '11:00', '11:40', '13:00', '13:40', '14:20', '15:00', '15:40', '16:20', '17:00']
+  const pergunta = 'Bom dia, José! Consigo te atender hoje sim! Ainda tenho alguns horários para Corte de cabelo (aproximadamente 40 min). Você prefere ainda de manhã ou à tarde?'
+  const r = await turno({ msg: 'Preciso de levar esposa supermercado', state: { date: hoje, services: ['Corte de cabelo'], name: 'José Teste' }, history: [{ role: 'user', content: 'Vou precisar cortar hoje' }, { role: 'assistant', content: pergunta }],
+    ai: { intent: 'availability', reply: 'Certo.', updates: { date: hoje, services: ['Corte de cabelo'] } }, contexto: ctxCliente('José Teste'), vagas: { [hoje]: muitas } })
+  checar('169 resposta sem período depois de "manhã ou à tarde?" não repete a pergunta', !/manhã ou à tarde|manhã, tarde/.test(r.reply) && /\d{2}:\d{2}/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

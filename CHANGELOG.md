@@ -1,3 +1,22 @@
+## 29.390.0 — JuIA: pergunta do período repetida palavra por palavra (caso seu Zé); emoji apagado deixava a frase sem ponto (pesquisa de insatisfação)
+
+Revisão diária de 03/12/2026 (conversas de 02/12 08h → 03/12 10h). Simulador: cenário novo 169, **427 ok**;
+unitário novo em `tests/unit/sem-emoji-tecla.spec.js`.
+
+- **Caso seu Zé (02/12, 09h37):** ouviu "Consigo te atender hoje sim! … Você prefere ainda de manhã ou à tarde?",
+  respondeu "Preciso de levar esposa supermercado" e recebeu a MESMA frase de novo, palavra por palavra. O Juliano
+  entrou na mão às 09h51. Agora, se essa pergunta já foi feita e a resposta não trouxe período, a JuIA mostra os
+  horários espalhados do dia ("Alguns exemplos: …") e deixa ele apontar o que encaixa no compromisso dele.
+- **Pesquisa de insatisfação (caso Vivian, 02/12):** o texto fixo era "como esperávamos 😕 Quero resolver". O filtro
+  sem-emoji apagava o 😕 e a cliente lia "como esperávamos Quero resolver". Corrigido no texto e, para não depender de
+  caçar um por um, no próprio `semEmoji`: emoji entre palavra e letra maiúscula vira ponto final (o 🙏 fica).
+- **Alarme falso registrado de propósito:** a revisão começou dizendo que a Evolution tinha parado de receber mensagem
+  de cliente (nenhum "in" de 02/12 13h34 a 03/12 09h40). Não tinha parado: o Juliano conferiu o celular, não havia
+  mensagem nenhuma, e um teste dele às 10h07 foi respondido em 14 s. Lição: silêncio de entrada é suspeita; só vira
+  incidente se o celular tiver mensagem que o banco não tem.
+- Pendências levadas ao Juliano, sem código: Vivian (mãe do Theo) escolheu refazer o corte sem custo e aguarda o dia;
+  Tatiane ouviu "te confirmo assim que o Juliano validar" para um Pix que o comprovante já dava como pago.
+
 ## 29.389.0 — JuIA: retorno depois do atendimento virou oferta de horário, "não agendei nada" e "falar com um atendente" foram ignorados (caso Augusto); trava do áudio sem pedido nunca disparava
 
 Revisão diária de 02/12/2026 (conversas de 01/12 06h → 02/12 08h). 16 conversas, 1 com erro real (Augusto, três

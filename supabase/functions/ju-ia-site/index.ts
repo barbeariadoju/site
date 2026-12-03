@@ -5913,7 +5913,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    // vazia. "Ainda tenho alguns" diz a mesma verdade operacional (dá pra encaixar) sem
    // anunciar folga, e o "sim!" na frente responde a pergunta que o cliente fez de verdade.
    // v29.279.0: só os períodos que ainda têm vaga (hoje à tarde não oferece manhã) — ver perguntaDoPeriodo.
-   const pp=perguntaDoPeriodo(allSlots,next.date===today())
+   // v29.390.0 — caso seu Zé (02/12/2026, 09h37): ouviu "Consigo te atender hoje sim! … manhã ou à tarde?", respondeu
+   // "Preciso de levar esposa supermercado" e recebeu a MESMA frase, palavra por palavra (o Juliano entrou na mão).
+   // Se a pergunta do período já foi feita e a resposta não trouxe período, perguntar de novo é papagaio: mostra os
+   // horários espalhados do dia e deixa ele apontar o que encaixa no compromisso dele.
+   const jaPerguntouPeriodo=/consigo te atender .{0,20}sim! ainda tenho alguns horarios/.test(normalize(ultimaFalaJuIA))
+   const pp=jaPerguntouPeriodo?null:perguntaDoPeriodo(allSlots,next.date===today())
    if(pp){
     reply=`Consigo te atender ${emDia(next.date)} sim! Ainda tenho alguns horários para ${serviceNames} (aproximadamente ${duration} min). ${pp.texto}`
     actions=pp.actions

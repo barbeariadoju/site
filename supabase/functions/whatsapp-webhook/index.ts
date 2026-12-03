@@ -2276,7 +2276,7 @@ Deno.serve(async (request: Request) => {
               // reparação: reparo sem custo, ressarcimento, ou desabafo/sugestão. O estado
               // pending_unsat roteia a resposta (número ou texto livre) mesmo com o
               // human_takeover ligado — os interceptadores rodam antes da JuIA.
-              const reply = `Poxa, sinto muito que não tenha sido como esperávamos 😕 Quero resolver isso da melhor forma pra você. Como prefere?\n*1* — Reagendar um novo atendimento, sem nenhum custo, pra fazermos o reparo/ajuste\n*2* — Ressarcimento do valor pago\n*3* — Deixar uma sugestão ou contar o que aconteceu\n\nPode responder com o número ou escrever à vontade — o Juliano também vai ler esta conversa pessoalmente.`
+              const reply = `Poxa, sinto muito que não tenha sido como esperávamos. Quero resolver isso da melhor forma pra você. Como prefere?\n*1* — Reagendar um novo atendimento, sem nenhum custo, pra fazermos o reparo/ajuste\n*2* — Ressarcimento do valor pago\n*3* — Deixar uma sugestão ou contar o que aconteceu\n\nPode responder com o número ou escrever à vontade — o Juliano também vai ler esta conversa pessoalmente.`
               await sendWhatsapp(phone, reply, true)
               const { data: unsatConvRow } = await admin.from('whatsapp_conversations').select('state').eq('phone', phone).maybeSingle()
               const unsatStateNow = (unsatConvRow?.state || {}) as Record<string, unknown>
