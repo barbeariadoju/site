@@ -77,6 +77,7 @@ type Cenario = {
   cancelado?: string // service_name devolvido pelo whatsapp_cancel_booking (padrão: Corte de cabelo)
   reservaErro?: string // create_public_booking_v15 recusa com esta mensagem (ex.: 'Horário indisponível')
   vagasPorDuracao?: (min: number) => string[] // get_available_slots que depende da duração pedida
+  fechamento?: Record<string, string> // closing_rule.latest_end por dia esticado pelo Juliano (v29.392.0)
 }
 const turno = async (c: Cenario) => {
   chamadas.length = 0; saidas.length = 0
@@ -118,6 +119,7 @@ const turno = async (c: Cenario) => {
     phone_missed_bookings: () => c.faltas || [],
     phone_no_show_count: () => c.totalFaltas ?? (c.faltas || []).length,
     is_customer_blocked_v2: () => Boolean(c.bloqueado),
+    closing_rule: (a: any) => (c.fechamento?.[a.p_date] ? { latest_end: c.fechamento[a.p_date] + ':00' } : null),
   }
   const req = new Request('https://simulador.local/functions/v1/ju-ia-site', {
     method: 'POST',
@@ -2161,6 +2163,18 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('153c sábado às 16h: sábado vai até as 15h', /sábado o atendimento vai até as 15h/.test(r3.reply), r3.reply)
   const r4 = await turno({ msg: 'Amanhã às 18:20 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dia1, time: '18:20' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['18:20'] } })
   checar('153d horário antes do fechamento segue o fluxo normal', !/não consigo/.test(r4.reply), r4.reply)
+}
+
+// 171. v29.392.0 — 03/12/2026: o Juliano esticou sexta 04/12 até 20h e sábado 05/12 até 17h (closing_rule). O limite
+//      fixo de 19h/15h recusava "19:30" e "sábado às 16h" nesses dias. Dia esticado usa o fechamento do banco.
+{
+  const sab = proxima(6) === hoje ? somar(hoje, 7) : proxima(6)
+  const r1 = await turno({ msg: 'Amanhã às 19:30 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dia1, time: '19:30' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['19:00'] }, fechamento: { [dia1]: '20:00' } })
+  checar('171a dia esticado até 20h: "19:30" não ouve "vai até as 19h"', !/até as 19h|não consigo/.test(r1.reply), r1.reply)
+  const r2 = await turno({ msg: 'Sábado às 16h tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: sab, time: '16:00' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [sab]: ['16:00'] }, fechamento: { [sab]: '17:00' } })
+  checar('171b sábado esticado até 17h: "16h" não ouve "vai até as 15h"', !/até as 15h|não consigo/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: 'Sábado às 17:30 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: sab, time: '17:30' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [sab]: ['16:00'] }, fechamento: { [sab]: '17:00' } })
+  checar('171c depois do fechamento esticado: vai até as 17h, não consigo', /até as 17h/.test(r3.reply) && /não consigo/.test(r3.reply), r3.reply)
 }
 
 // 154. v29.376.0 — caso Luciano (25/11/2026, 13h23): "Pra depois das 17, você consegue 2 vagas?" não virou grupo, a JuIA

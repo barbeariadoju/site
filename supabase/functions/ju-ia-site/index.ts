@@ -636,6 +636,22 @@ const findProduct=(name:string)=>products.find(p=>normalize(p.name)===normalize(
 // oferecido tinha que respeitar o mesmo teto, senão a resposta ignora o pedido de novo.
 // v29.260.0 — pedido do Juliano (29/09/2026, caso Paulo, dia 15 na viagem): dia fechado oferece o dia
 // aberto mais próximo ANTES e o DEPOIS. Este olha pra trás (até 6 dias, nunca antes de hoje).
+// v29.392.0 (03/12/2026): o Juliano estica o expediente em dias pontuais (04/12 até 20h, sábado 05/12 até
+// 17h) pela closing_rule do banco. Os limites fixos daqui (19h / 15h) recusavam "19h30" num dia esticado.
+// Devolve o minuto em que o último atendimento termina: o padrão da casa (19:00 / 15:00) quando a regra do
+// banco é a de sempre, e o término da exceção quando o dia foi esticado. Sem resposta do banco, o padrão.
+async function fechamentoDoDiaMin(supabase:any,iso:string){
+ const sab=new Date(iso+'T12:00:00-03:00').getUTCDay()===6
+ const padrao=sab?15*60:19*60
+ try{
+  const {data}=await supabase.rpc('closing_rule',{p_date:iso})
+  const r=Array.isArray(data)?data[0]:data
+  const le=String(r?.latest_end||'')
+  if(!/^\d\d:\d\d/.test(le))return padrao
+  const m=Number(le.slice(0,2))*60+Number(le.slice(3,5))
+  return m===(sab?15*60:19*60+20)?padrao:m
+ }catch{return padrao}
+}
 async function diaAbertoAntes(supabase:any,iso:string,durationMinutes:number,hojeISO:string,maxDays=6){
  for(let k=1;k<=maxDays;k++){
   const d=addDaysISO(iso,-k)
@@ -5739,7 +5755,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     const minX=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
     const fmtX=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`
     const dowX=new Date(next.date+'T12:00:00-03:00').getUTCDay()
-    const fechamentoX=dowX===6?15*60:19*60
+    const fechamentoX=await fechamentoDoDiaMin(supabase,next.date) // v29.392.0: era fixo (sábado 15h, demais 19h)
     // v29.167.0 (regra do Juliano, 10/09/2026): início até o fechamento, término até 60 min depois
     // (migration 149, closing_rule). O último início teórico segue a mesma régua do banco.
     const ultimoInicioTeorico=fmtX(fechamentoX-duration) // v29.284.0: o último atendimento TERMINA no fechamento (sábado 15:00, demais 19:00)
@@ -7196,13 +7212,19 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
    const wdF=new Date(diaF+'T12:00:00-03:00').getUTCDay()
    // Dia que não abre (domingo/segunda) sem outro dia citado: vale a regra de terça a sexta.
    const sabado=wdF===6
-   const limiteF=sabado?'15:00':'19:00'
+   // v29.392.0: dia esticado pelo Juliano (closing_rule) usa o fechamento do dia, não o 19h/15h fixo.
+   const fimPadraoF=sabado?15*60:19*60
+   const fimF=wdF>=2?await fechamentoDoDiaMin(supabase,diaF):fimPadraoF
+   const esticadoF=fimF!==fimPadraoF
+   const limiteF=`${String(Math.floor(fimF/60)).padStart(2,'0')}:${String(fimF%60).padStart(2,'0')}`
    if(horaPedida>=limiteF){
     const hTxt=horaPiso?`depois das ${Number(horaPiso.slice(0,2))}h${horaPiso.slice(3)==='00'?'':horaPiso.slice(3)}`:`às ${horaPedida}`
     const fechadoHojeF=diaF===hojeISO&&(wdHoje===0||wdHoje===1)
     reply=[
      fechadoHojeF?'Hoje a barbearia não abre: atendemos de terça a sábado.':'',
-     sabado
+     esticadoF
+      ?`${emDiaCap(diaF)} o atendimento vai até as ${Math.floor(fimF/60)}h${fimF%60?String(fimF%60).padStart(2,'0'):''}, então ${hTxt} não consigo.`
+     :sabado
       ?`No sábado o atendimento vai até as 15h, então ${hTxt} não consigo. De terça a sexta atendo até as 19h, se ficar melhor pra você.`
       :`O atendimento vai até as 19h de terça a sexta, então ${hTxt} não consigo. No sábado atendo das 8h30 às 15h, se ficar melhor pra você.`,
      'Se quiser, vejo um horário mais cedo.'

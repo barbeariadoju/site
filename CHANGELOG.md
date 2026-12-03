@@ -1,3 +1,21 @@
+## 29.392.0 — JuIA respeita o expediente esticado pelo Juliano (03/12 e 04/12 até 20h, sábado 05/12 até 17h)
+
+Pedido do Juliano, 03/12/2026 16h35 e 17h: "libera minha agenda de hoje até 20h", depois "amanhã até as 20h e sábado 05
+até as 17h". Simulador: cenário novo 171 (a–c), **433 ok**. Sem a correção, 171a e 171b falham.
+
+- **Banco (feito direto, sem migration, porque é pontual):** `closing_rule` ganhou um `case` por data: 03/12 e 04/12
+  começam até 19h40 e terminam até 20h00; 05/12 vai até 17h00. Saíram os bloqueios "Sem atendimento depois das 17h" de
+  03/12 e 04/12 e o bloqueio 13h–23h59 de 05/12. Sr Magno de hoje encurtado para 15h45–17h00, a pedido dele. **Reverter
+  o `case` da `closing_rule` depois de 05/12.** Depois das datas ele não tem efeito.
+- **JuIA:** dois limites estavam fixos no código (19h de terça a sexta, 15h no sábado). Com eles, "amanhã às 19:30"
+  ouviria "o atendimento vai até as 19h, não consigo", mesmo com o banco oferecendo 19h15. Os dois agora leem o fechamento
+  do dia na `closing_rule`: a recusa fixa (v29.374.0) e o "último início teórico" (v29.284.0). Em dia normal o
+  comportamento é o mesmo de antes (o padrão vem quando a regra é a de sempre ou o banco não responde). Num dia esticado,
+  a recusa diz o horário daquele dia ("Sábado o atendimento vai até as 17h").
+- Os pushes de "atendimento estendido" continuam com 19h/15h fixos. São só aviso ao Juliano, e não foram mexidos.
+- **Simulador, 170c:** falha depois das 17h, com ou sem esta versão ("Agora de tarde" lido como agora, e o 14h00 já passou).
+  O cenário depende do relógio, igual aos de sábado já anotados.
+
 ## 29.391.0 — JuIA: o "depois das 17h" gravado continuava valendo quando o cliente abriu o horário (caso 03/12, final 0814)
 
 Apontado pelo Juliano com o print, 03/12/2026 13h53. Simulador: cenário novo 170 (a–d), **431 ok** (sem a correção, 170a–c falham).
