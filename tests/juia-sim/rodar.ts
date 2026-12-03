@@ -2175,6 +2175,11 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('171b sábado esticado até 17h: "16h" não ouve "vai até as 15h"', !/até as 15h|não consigo/.test(r2.reply), r2.reply)
   const r3 = await turno({ msg: 'Sábado às 17:30 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: sab, time: '17:30' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [sab]: ['16:00'] }, fechamento: { [sab]: '17:00' } })
   checar('171c depois do fechamento esticado: vai até as 17h, não consigo', /até as 17h/.test(r3.reply) && /não consigo/.test(r3.reply), r3.reply)
+  // v29.393.0: "sábado até que horas?" no dia esticado diz o horário do dia, não o 15h fixo.
+  const r4 = await turno({ msg: 'Sábado vocês atendem até que horas?', ai: { intent: 'other', reply: 'Posso ajudar com mais alguma coisa?' }, contexto: ctxCliente('Cliente Teste'), fechamento: { [sab]: '17:00' } })
+  checar('171d "sábado até que horas" no dia esticado: até 17h', /até 17h/.test(r4.reply) && !/até 15h/.test(r4.reply), r4.reply)
+  const r5 = await turno({ msg: 'Sábado vocês atendem até que horas?', ai: { intent: 'other', reply: 'Posso ajudar com mais alguma coisa?' }, contexto: ctxCliente('Cliente Teste') })
+  checar('171e sábado normal continua até 15h', /até 15h/.test(r5.reply), r5.reply)
 }
 
 // 154. v29.376.0 — caso Luciano (25/11/2026, 13h23): "Pra depois das 17, você consegue 2 vagas?" não virou grupo, a JuIA

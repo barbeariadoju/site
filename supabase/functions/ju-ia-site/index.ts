@@ -1206,6 +1206,15 @@ Deno.serve(async req=>{
  const closureWindowEnd=(()=>{const d=new Date(today()+'T12:00:00-03:00');d.setDate(d.getDate()+21);return d.toISOString().slice(0,10)})()
  const {data:closuresData}=await supabase.from('schedule_blocks').select('block_date,reason').eq('all_day',true).gte('block_date',today()).lte('block_date',closureWindowEnd).order('block_date')
  const closures=(closuresData||[]).map((c:any)=>({date:formatDateBR(c.block_date),reason:c.reason||null}))
+ // v29.393.0 (pedido do Juliano, 03/12/2026: "faça a JuIA aceitar pedidos nestes dias até estes horários"): dia
+ // esticado na closing_rule entra no prompt, senão o modelo recusa sozinho pelo "até 19h / sábado até 15h" fixo.
+ const esticados=(await Promise.all(Array.from({length:8},(_,k)=>addDaysISO(today(),k)).map(async(iso)=>{
+  const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
+  if(wd<2)return null
+  const fim=await fechamentoDoDiaMin(supabase,iso)
+  if(fim===(wd===6?15*60:19*60))return null
+  return{data:formatDateBR(iso),dia:emDia(iso),atende_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`}
+ }))).filter(Boolean)
  // v29.247.0 — Abrir/Fechar a barbearia (migração 180): quando o Juliano fechou o dia mais cedo,
  // a agenda de hoje está encerrada mesmo antes das 19h. A JuIA diz só isso — "por hoje a agenda já
  // está encerrada" — e oferece o próximo dia. Nunca "fechou mais cedo" nem o motivo: não é
@@ -1369,7 +1378,7 @@ Serviços:
 ${catalog}
 Produtos:
 ${productCatalog}
-Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.`,
+Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.${esticados.length?` Dias em que o Juliano ESTICOU o expediente (vale mais que o horário de funcionamento padrão: nesses dias aceite e ofereça pedidos até o horário indicado, inclusive no sábado): ${JSON.stringify(esticados)}.`:''}`,
 ...(campaigns?[`# CAMPANHA EM ANDAMENTO (contexto interno, não é tabela de preços)
 ${campaigns}
 - Use só como contexto: se o cliente perguntar de promoção ou data comemorativa, responda com o que está escrito acima, sem inventar desconto, brinde, preço ou condição. No máximo uma menção na conversa, e só quando encaixar.`]:[]),
@@ -4944,7 +4953,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const wd=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'})).getDay()
   const hourNow=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
   const fechadoHoje=closures.some((c:any)=>String(c?.date||'')===formatDateBR(today()))
-  const limite=wd===6?15:(wd>=2&&wd<=5?19:0)
+  // v29.393.0: dia esticado pelo Juliano (closing_rule) responde o fechamento do dia, não o 19h/15h fixo.
+  const limite=wd>=2&&wd<=6?Math.floor((await fechamentoDoDiaMin(supabase,today()))/60):0
   // v29.362.0 — decisão do Juliano (14/11/2026): no sábado ele bloqueou a agenda a partir das 14h e a JuIA disse
   // "até 15h" a um cliente que vinha buscar um produto. Bloqueio manual que vai até o fim do expediente É o horário
   // de fechamento daquele dia. Só o bloqueio manual e só o que encosta no fim do dia: bloqueio de almoço não conta,
@@ -4974,7 +4984,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const diaA=/\bamanh[ãa]\b/.test(normalizedQuestion)?addDaysISO(today(),1):(semanaA.length===1?semanaA[0]:'')
   if(diaA){
    const wdA=new Date(diaA+'T12:00:00-03:00').getUTCDay()
-   const limA=wdA===6?15:(wdA>=2&&wdA<=5?19:0)
+   const limA=wdA>=2&&wdA<=6?Math.floor((await fechamentoDoDiaMin(supabase,diaA))/60):0 // v29.393.0: dia esticado
    const fA=diaFechadoInfo(diaA)
    const rotA=diaA===addDaysISO(today(),1)?'Amanhã':emDiaCap(diaA)
    avisoAbertoHoje=fA.fechado||!limA?`${rotA} não estamos abertos.`:`${rotA} atendemos até ${limA}h.`
@@ -5439,7 +5449,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // mais horário" — o horário que faltava era o DELE. Dia cheio em que o próprio cliente já tem
   // reserva = lembrar a reserva, nunca negar o dia.
   const ownSameDay=!allSlots.length?upcomingBookings.find((b:any)=>b.booking_date===next.date):null
-  const hojeEncerrado=(()=>{if(next.date!==today())return false;if(encerradoPeloExpediente)return true;const wd=new Date(today()+'T12:00:00-03:00').getUTCDay();const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));return h>=(wd===6?15:19)})()
+  const fimHojeH=Math.floor((await fechamentoDoDiaMin(supabase,today()))/60) // v29.393.0: dia esticado
+  const hojeEncerrado=(()=>{if(next.date!==today())return false;if(encerradoPeloExpediente)return true;const wd=new Date(today()+'T12:00:00-03:00').getUTCDay();const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));return h>=fimHojeH})()
   if(!allSlots.length&&ownSameDay){
    reply=`Você já está reservado ${emDia(next.date)} às ${String(ownSameDay.start_time).slice(0,5)} (${ownSameDay.service_name}). Se quiser mudar o horário ou o serviço, é só me dizer.`
    actions=[]
@@ -5542,7 +5553,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      :hojeEncerrado
      ?(encerradoPeloExpediente
        ?`Por hoje a agenda já está encerrada. ${emDiaCap(nextAvail.date)} ${tenhoSlots(nextAvail.slots)}. Quer que eu reserve um?`
-       :`Hoje já encerramos (atendemos até ${new Date(today()+'T12:00:00-03:00').getUTCDay()===6?'15h':'19h'}). ${emDiaCap(nextAvail.date)} ${tenhoSlots(nextAvail.slots)}. Quer que eu reserve um?`)
+       :`Hoje já encerramos (atendemos até ${fimHojeH}h). ${emDiaCap(nextAvail.date)} ${tenhoSlots(nextAvail.slots)}. Quer que eu reserve um?`)
      :fechadoNoDia.fechado
      ?`${naoAbreFrase(next.date)}, mas consigo te atender normalmente ${emDia(nextAvail.date)}: ${tenhoSlots(nextAvail.slots)}. Quer que eu reserve um?`
      :`${emDiaCap(next.date)} não tenho ${restricaoFalada?'':'mais '}vaga para ${serviceNames}${restricaoFalada}. ${emDiaCap(nextAvail.date)} ${tenhoSlots(nextAvail.slots)}. Quer que eu reserve um? Se preferir, te aviso assim que abrir vaga ${emDia(waitlistOffer.date)}.`

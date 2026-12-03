@@ -1,3 +1,20 @@
+## 29.393.0 — JuIA aceita pedidos nos dias esticados até o horário liberado (prompt, "até que horas", troca de serviço)
+
+Pedido do Juliano, 03/12/2026: "faça a JuIA aceitar pedidos nestes dias até estes horários" (04/12 até 20h, sábado 05/12
+até 17h). A v29.392.0 cobriu só a recusa fixa. Simulador: 171d e 171e novos, **435 ok** (a falha é a 170c, que depende do relógio).
+
+- **Prompt:** o modelo lia "terça a sexta até 19:00, sábado até 15:00" e podia recusar sozinho. Agora recebe a lista dos
+  dias esticados nos próximos 8 dias, com o horário até onde atender. Ela vem da `closing_rule` pelo `fechamentoDoDiaMin`,
+  e vale mais que o horário padrão.
+- **"Até que horas atende hoje/amanhã/sábado?"** e o "Hoje já encerramos (atendemos até 19h)" agora usam o fechamento
+  do dia. Antes respondiam 19h/15h fixos.
+- **Banco (direto, pontual):** `phone_change_booking_service`, usada pela JuIA pra trocar o serviço de uma reserva, e
+  `customer_reschedule_booking_v25`, usada pelo link de remarcar do site, tinham o fechamento fixo em 19h/15h. As duas
+  passam a usar a `closing_rule` quando o dia foi esticado. Em dia normal continua o 19h/15h de antes (decidido contra trocar
+  pelo 19h20 da regra, pra não mudar o comportamento de sempre). A reserva nova (`create_public_booking_v15`) e a
+  remarcação pelo WhatsApp (`phone_reschedule_booking`) já usavam a `closing_rule`.
+- Continuam fixos: os pushes de "atendimento estendido" pro Juliano e o texto "o Ju estica" (exceção além do fechamento).
+
 ## 29.392.0 — JuIA respeita o expediente esticado pelo Juliano (03/12 e 04/12 até 20h, sábado 05/12 até 17h)
 
 Pedido do Juliano, 03/12/2026 16h35 e 17h: "libera minha agenda de hoje até 20h", depois "amanhã até as 20h e sábado 05
