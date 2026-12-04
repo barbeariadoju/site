@@ -1,3 +1,18 @@
+## 29.397.0 — Sábado: o Dwight atende das 12h às 17h (04/12)
+
+O Juliano confirmou: "sábado das 12 às 17hs quem atende é o Dwight". Na 29.395.0 a escala dava o sábado das 12h às 15h
+ao Juliano, porque o dono tinha prioridade na sobreposição.
+
+- `professional_schedules`: o sábado do Juliano agora termina às 12:00. A partir das 12h a reserva nasce com o Dwight.
+- A única reserva futura de sábado depois das 12h que estava com o Juliano passou para o Dwight: John, 05/12 às 13h15.
+  Como ele já é cliente, entrou na fila do aviso único (v29.396.0).
+- JuIA: na regra "Equipe", o sábado do Dwight vale a partir das 12:00, e quem fizer questão do Juliano ganha um horário
+  antes das 12h. "Está atendendo na cadeira" (webhook `naCadeira` e `barbeariaAbertaAgora` da JuIA) vale até as 16h30
+  de terça a sexta e até as 12h no sábado. Depois disso, quem está na cadeira é o Dwight, não o Juliano.
+  A JuIA ainda dizia 19h, e o webhook, 17h.
+- Simulador: falhas iguais às do main sem a mudança, todas dependentes de data e hora (73b, 94, 95a, 144a, 144b, 153d,
+  171a, e o 170c depois das 14h).
+
 ## 29.396.0 — Aviso único do barbeiro parceiro para quem já é cliente (04/12)
 
 Pedido do Juliano, 04/12/2026: o cliente de casa que marca no fim da tarde ou no sábado à tarde não pode chegar

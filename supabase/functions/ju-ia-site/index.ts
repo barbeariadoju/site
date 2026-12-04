@@ -21,8 +21,8 @@ import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-con
 import { comLocalizacao } from '../_shared/localizacao.ts'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 // v29.190.0 — caso 12/09 18h41 (sábado à noite): "ele está atendendo na cadeira" com a barbearia
-// fechada. Mesma régua do webhook (naCadeira): terça a sábado, 8h30 às 19h, sábado até 15h.
-const barbeariaAbertaAgora=()=>{const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));const wd=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'})).getDay();return wd>=2&&wd<=6&&h>=8&&h<(wd===6?15:19)}
+// fechada. Mesma régua do webhook (naCadeira): terça a sábado, 8h30 às 16h30, sábado até 12h (v29.397.0: depois é o Dwight na cadeira).
+const barbeariaAbertaAgora=()=>{const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));const wd=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'})).getDay();return wd>=2&&wd<=6&&h>=8&&h<(wd===6?12:17)}
 // v29.374.0 — caso Thiago (terça 24/11/2026, 07h33): fora do expediente a frase era sempre "ele já encerrou o
 // expediente por hoje", inclusive antes de abrir. E o 🙏 é só de agradecimento (regra de 01/09), não de recado.
 const textoChamaJuliano=()=>{
@@ -1325,7 +1325,7 @@ Você é a JuIA, atendente e consultora comercial da Barbearia do Ju, no WhatsAp
 `# AGENDA E HORÁRIOS
 - Abreviações comuns do cliente: "nn"/"n" = não, "pk"/"pq" = porque, "vc" = você, "hj" = hoje, "amnh" = amanhã, "tb"/"tbm" = também, "dps" = depois, "blz" = beleza. "Amanhã nn dá" é recusa do dia, nunca pedido.
 - Funcionamento: terça a sexta 08:30–20:00; sábado 08:30–17:00; domingo e segunda fechado. O último atendimento TERMINA até 20:00 de terça a sexta (17:00 no sábado): o último horário depende da duração do serviço, e quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
-- Equipe (desde 03/12/2026): de terça a sexta, a partir das 16:30, e no sábado, a partir das 15:00, quem atende é o Dwight, barbeiro parceiro da casa; antes disso, o Juliano. O sistema avisa isso sozinho na confirmação da reserva; se o cliente perguntar quem vai atender, responda por essa regra. Se o cliente fizer questão do Juliano, ofereça um horário antes das 16:30 (sábado, antes das 15:00). Nunca fale mal nem compare os dois. A barbearia abre às 08:30, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
+- Equipe (desde 03/12/2026): de terça a sexta, a partir das 16:30, e no sábado, a partir das 12:00, quem atende é o Dwight, barbeiro parceiro da casa; antes disso, o Juliano. O sistema avisa isso sozinho na confirmação da reserva; se o cliente perguntar quem vai atender, responda por essa regra. Se o cliente fizer questão do Juliano, ofereça um horário antes das 16:30 (sábado, antes das 12:00). Nunca fale mal nem compare os dois. A barbearia abre às 08:30, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
 - O dia que o cliente ESCREVEU é o dia do pedido. Nunca troque por outro dia sem dizer. Dia em que não abrimos (domingo, segunda ou dia da lista de fechamento): a PRIMEIRA coisa da resposta é dizer que naquele dia não abrimos, e só depois ofereça o dia seguinte, como pergunta. Se ele disser só o número do dia, confira que dia da semana cai.
 - Horário fora do funcionamento: diga na hora, com clareza, e ofereça o possível mais próximo.
 - "Antes das X", "até as X" = limite de horário, não o horário escolhido. "Depois das X", "a partir das X", "após as X" = piso. Nos dois casos deixe updates.time em null e use intent "availability"; o sistema filtra.
@@ -6568,7 +6568,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // do horário: vem antes do fecho.
       const premioNota=clubeCobriuTudo||!(rewardApplied&&freedService)||!(verifiedPhone&&hasCustomer)||next.other_person?'':` ${freedService.name} por nossa conta (fidelidade).`
       void loyaltyNote;void prepayNote
-      // v29.395.0 — Dwight, barbeiro parceiro (16h30–20h ter-sex, 15h–17h sáb). A reserva já nasce com o profissional
+      // v29.395.0 — Dwight, barbeiro parceiro (16h30–20h ter-sex, 12h–17h sáb, v29.397.0). A reserva já nasce com o profissional
       // da faixa (trigger no banco); quando não é o Juliano, a confirmação diz quem atende, e o fecho deixa de ser "Te espero".
       let parceiroNota=''
       try{
