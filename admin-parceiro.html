@@ -1,0 +1,50 @@
+<!doctype html><html lang="pt-BR"><head><title>Meus atendimentos | Barbearia do Ju</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b0b0b"><link rel="icon" href="assets/icon-192.png?v=2"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css?v=29.259.0"><link rel="stylesheet" href="/css/06-admin-reforma.css?v=29.330.0"><link rel="stylesheet" href="/css/09-parceiro.css?v=29.400.0"><link rel="apple-touch-icon" href="assets/apple-touch-icon-180.png?v=2">
+</head><body class="parceiro"><div class="bg-grain"></div>
+<main class="parceiro-wrap">
+  <header class="parceiro-top"><h1>Meus atendimentos</h1><button id="pc-sair" class="btn ghost" type="button" hidden>Sair</button></header>
+
+  <section id="pc-login" class="parceiro-card" hidden>
+    <h2>Entrar</h2>
+    <form id="pc-login-form">
+      <label>E-mail<input id="pc-email" type="email" autocomplete="username" required></label>
+      <label>Senha<input id="pc-senha" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Entrar</button>
+    </form>
+    <button id="pc-esqueci" class="btn ghost" type="button">Esqueci a senha</button>
+    <p id="pc-login-msg" class="parceiro-msg" role="status"></p>
+  </section>
+
+  <section id="pc-nova-senha" class="parceiro-card" hidden>
+    <h2>Crie sua senha</h2>
+    <p>Use pelo menos 8 caracteres. É com ela que você entra daqui pra frente.</p>
+    <form id="pc-senha-form">
+      <label>Nova senha<input id="pc-senha1" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a senha<input id="pc-senha2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary" type="submit">Salvar senha</button>
+    </form>
+    <p id="pc-senha-msg" class="parceiro-msg" role="status"></p>
+  </section>
+
+  <section id="pc-app" hidden>
+    <p id="pc-ola" class="parceiro-ola"></p>
+    <nav class="parceiro-dias" aria-label="Dia"><button id="pc-ant" class="btn ghost" type="button" aria-label="Dia anterior">‹</button><strong id="pc-dia">Hoje</strong><button id="pc-prox" class="btn ghost" type="button" aria-label="Próximo dia">›</button></nav>
+    <div id="pc-lista" aria-live="polite"></div>
+    <p class="parceiro-nota">Atendimento com prêmio, Clube, sinal ou desconto quem conclui é o Juliano.</p>
+  </section>
+</main>
+
+<div id="pc-modal" class="admin-modal" hidden><div class="admin-modal-backdrop" data-pc-fechar></div><section class="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="pc-modal-titulo"><button class="admin-modal-close" type="button" data-pc-fechar aria-label="Fechar">×</button>
+  <h2 id="pc-modal-titulo">Concluir atendimento</h2>
+  <p id="pc-modal-resumo"></p>
+  <fieldset class="parceiro-pag"><legend>Forma de pagamento</legend>
+    <label><input type="radio" name="pc-pag" value="pix"> Pix</label>
+    <label><input type="radio" name="pc-pag" value="dinheiro"> Dinheiro</label>
+    <label><input type="radio" name="pc-pag" value="debito"> Débito</label>
+    <label><input type="radio" name="pc-pag" value="credito"> Crédito</label>
+  </fieldset>
+  <label>Caixinha (R$) <small>opcional</small><input id="pc-caixinha" type="number" inputmode="decimal" min="0" step="1"></label>
+  <p id="pc-modal-msg" class="parceiro-msg" role="status"></p>
+  <div class="admin-modal-actions"><button class="btn ghost" type="button" data-pc-fechar>Voltar</button><button id="pc-confirmar" class="btn primary" type="button">Concluir</button></div>
+</section></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP" crossorigin="anonymous"></script><script src="agenda-config-v6.js?v=29.249.0"></script><script src="admin-parceiro.js?v=29.400.0"></script></body></html>

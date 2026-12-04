@@ -1,3 +1,29 @@
+## 29.400.0 — Acesso próprio do barbeiro parceiro (Dwight), limitado aos atendimentos dele (04/12)
+
+Pedido do Juliano (03/12, e-mail do Dwight passado em 04/12): o Dwight precisa ver os atendimentos dele e concluir,
+sem ver o Financeiro, a Equipe nem os dados dos clientes.
+
+**Por que não entrou no painel:** o painel inteiro se apoia em `is_admin()` (tabela `admin_users`) e lê as tabelas
+direto. Colocar o Dwight lá daria a ele tudo, inclusive faturamento, telefones e o extrato de repasse. Então ele ganhou
+uma tela separada, `/admin-parceiro.html`, que não lê tabela nenhuma:
+
+- `professional_users` liga o login ao profissional. `partner_me()` diz quem é. `partner_my_bookings(de, até)` devolve
+  só os atendimentos DELE (até 14 dias por vez) com primeiro nome, serviço, valor, horário, situação e o "Como foi
+  feito" do cadastro. Sem telefone, e-mail nem histórico.
+- Concluir passa pelo `admin-booking-status`, que agora aceita o parceiro com travas no servidor: só o atendimento no
+  nome dele, só de hoje, só status concluído, só Pix/dinheiro/débito/crédito e caixinha. Desconto, cortesia, produto,
+  troca de serviço, "quem atendeu" e cancelamento ficam com o Juliano.
+- `partner_booking_blocker`: atendimento com prêmio de fidelidade, Clube, sinal pago, vale-presente, indicação ou
+  benefício aparece com "o Juliano conclui". Exemplo real: o John de 05/12 às 13h15 tem prêmio disponível, então a
+  tela do Dwight não deixa concluir (é o caso da cota sobre o valor cheio, v29.397.1).
+- `partner-invite` (interna, pelo segredo do webhook): manda o convite do Supabase para o e-mail. A pessoa abre o
+  link, cai na tela e cria a própria senha. Ninguém mais conhece a senha. Recusa e-mail que já é de administrador.
+  Tem "Esqueci a senha" na tela.
+
+**Decidido contra o óbvio:** não reaproveitei o Concluir do painel (pagamento dividido, desconto, prêmio, crédito,
+pesquisa, "já é cliente"...). Para o parceiro, menos opção é menos erro de caixa, e o que tem regra de dinheiro fica
+com o dono.
+
 ## 29.399.0 — Celular particular do Juliano e do Dwight: a JuIA não interage (04/12)
 
 Pedido do Juliano, 04/12/2026: quando ele manda mensagem do celular particular para o WhatsApp da barbearia, a JuIA

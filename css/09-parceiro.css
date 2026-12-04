@@ -1,0 +1,30 @@
+/* v29.400.0 — tela do barbeiro parceiro (admin-parceiro.html). Usa os tokens do painel (06). */
+.parceiro-wrap{max-width:34em;margin:0 auto;padding:24px 16px 48px;font-family:Inter,InterFallback,system-ui,sans-serif}
+.parceiro-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.parceiro-top h1{font-family:'Bebas Neue',sans-serif;font-size:2.4rem;letter-spacing:.04em;margin:0}
+.parceiro-card{background:linear-gradient(145deg,var(--panel2),var(--surface-3));border:1px solid rgba(var(--gold2-rgb),.35);border-radius:var(--r-lg);padding:24px}
+.parceiro-card h2{margin:0 0 12px}
+.parceiro-card form,.admin-modal-card label{display:grid;gap:12px}
+.parceiro-card label,.admin-modal-card label{font-weight:600}
+.parceiro-card input,.admin-modal-card input[type=number]{width:100%;min-height:48px;font-size:16px;margin-top:6px}
+.parceiro-card .btn{min-height:48px;margin-top:8px}
+.parceiro-msg{min-height:1.4em;margin:12px 0 0}
+.parceiro-ola{margin:0 0 12px;color:var(--muted,#bbb)}
+.parceiro-dias{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
+.parceiro-dias strong{text-transform:capitalize;font-size:1.1rem}
+.parceiro-dias .btn{min-width:48px;min-height:48px}
+.parceiro-item{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:start;padding:16px;border:1px solid rgba(var(--gold2-rgb),.25);border-radius:var(--r-lg);margin-bottom:12px;background:var(--panel2)}
+.parceiro-item.is-feito{opacity:.7}
+.parceiro-hora{font-weight:800;font-size:1.25rem;display:grid}
+.parceiro-hora small{font-weight:500;font-size:.85rem;opacity:.8}
+.parceiro-info{display:grid;gap:4px}
+.parceiro-estilo{font-size:.9rem;opacity:.85}
+.parceiro-acao{grid-column:1/-1}
+.parceiro-acao .btn{width:100%;min-height:48px}
+.parceiro-ok{color:#7fd6a4;font-weight:600}
+.parceiro-juliano{color:var(--gold2,#d8b46a);font-weight:600}
+.parceiro-vazio,.parceiro-nota{opacity:.8}
+.parceiro-nota{font-size:.9rem;margin-top:20px}
+.parceiro-pag{border:0;padding:0;margin:0 0 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.parceiro-pag legend{font-weight:600;margin-bottom:8px}
+.parceiro-pag label{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;border:1px solid rgba(var(--gold2-rgb),.3);border-radius:var(--r-md,10px);font-weight:500}

@@ -80,8 +80,15 @@ Deno.serve(async (request: Request) => {
     }
     // v29.210.0 — sessão válida não basta: tem que ser admin (pendência da auditoria de 17/09).
     const { data: isAdmin } = await authClient.rpc('is_admin')
+    // v29.400.0 — barbeiro parceiro (Dwight) com acesso próprio: NÃO é admin. Só pode concluir o atendimento
+    // DELE, do dia, com forma de pagamento simples (e caixinha). O resto (desconto, prêmio, cortesia, produtos,
+    // troca de serviço, cancelar) é do Juliano. Conferido de novo abaixo, depois de ler o agendamento.
+    let partnerProfessionalId = ''
     if (isAdmin !== true) {
-      return fail('auth_not_admin', 'Acesso não autorizado.', 403, { requestId })
+      const { data: me } = await authClient.rpc('partner_me')
+      const p = Array.isArray(me) ? me[0] : null
+      if (!p?.professional_id || p.is_owner) return fail('auth_not_admin', 'Acesso não autorizado.', 403, { requestId })
+      partnerProfessionalId = String(p.professional_id)
     }
 
     let body: Record<string, unknown>
@@ -253,6 +260,20 @@ Deno.serve(async (request: Request) => {
     }
 
     if (!current) return fail('booking_not_found', 'Agendamento não encontrado.', 404, { requestId, bookingId })
+
+    if (partnerProfessionalId) {
+      const permitidas = new Set(['booking_id', 'status', 'payment_method', 'tip_amount'])
+      const extras = Object.keys(body || {}).filter((k) => !permitidas.has(k))
+      if (extras.length) return fail('partner_fields', 'Esta alteração é feita pelo Juliano.', 403, { requestId, extras })
+      if (status !== 'completed') return fail('partner_status', 'Pelo seu acesso dá só para concluir o atendimento.', 403, { requestId })
+      if (!['pix', 'debito', 'credito', 'dinheiro'].includes(paymentMethod)) return fail('partner_payment', 'Escolha Pix, débito, crédito ou dinheiro.', 400, { requestId })
+      if (String(current.professional_id || '') !== partnerProfessionalId) return fail('partner_not_yours', 'Este atendimento não está no seu nome.', 403, { requestId })
+      const hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+      if (String(current.booking_date) !== hojeSP) return fail('partner_not_today', 'Só dá para concluir atendimento de hoje.', 403, { requestId })
+      if (!['pending', 'confirmed'].includes(String(current.status))) return fail('partner_state', 'Este atendimento já foi concluído ou cancelado.', 400, { requestId })
+      const { data: bloqueio } = await admin.rpc('partner_booking_blocker', { p_booking_id: bookingId })
+      if (bloqueio) return fail('partner_blocked', `${bloqueio}: este atendimento o Juliano conclui.`, 403, { requestId })
+    }
 
     log('booking_loaded', { requestId, bookingId, currentStatus: current.status, customerEmail: Boolean(current.customer_email) })
 

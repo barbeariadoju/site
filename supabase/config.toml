@@ -219,3 +219,6 @@ verify_jwt = false
 
 [functions.aviso-parceiro]
 verify_jwt = false
+
+[functions.partner-invite]
+verify_jwt = false
