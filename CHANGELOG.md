@@ -1,3 +1,16 @@
+## 29.397.1 — Prêmio de fidelidade em atendimento do parceiro: a cota é sobre o valor cheio (04/12)
+
+Decisão do Juliano, 04/12/2026, caso John (05/12, 13h15, combo de R$ 90, com o Dwight, e prêmio de fidelidade
+disponível): "vou pagar 50% do serviço real pro Dwight porque não é justo descontar o bônus fidelidade dele". O Dwight
+recebe R$ 45, e só isso por esse atendimento. O prêmio é custo da casa.
+
+- O cálculo já fazia assim: `record_booking_shares` usa `service_price` bruto, e o prêmio fica em `loyalty_discount`.
+  Agora isso fica escrito. Quando o atendimento tem prêmio, a linha do extrato do parceiro diz
+  "(prêmio fidelidade de R$ X por conta da casa; cota sobre o valor cheio)".
+- Conferido numa simulação desfeita depois: combo de R$ 90 com R$ 45 de prêmio → uma linha só, de R$ 45,00.
+  O `on conflict do nothing` impede lançar duas vezes se o Concluir repetir.
+- A cortesia de refação continua sem cota (regra antiga). Prêmio não é refação.
+
 ## 29.397.0 — Sábado: o Dwight atende das 12h às 17h (04/12)
 
 O Juliano confirmou: "sábado das 12 às 17hs quem atende é o Dwight". Na 29.395.0 a escala dava o sábado das 12h às 15h
