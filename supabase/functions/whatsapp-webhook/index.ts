@@ -1055,6 +1055,17 @@ Deno.serve(async (request: Request) => {
           console.log('[whatsapp-webhook] juia_muted: guardado sem resposta', phone)
           return json({ ok: true, muted: true })
         }
+        // v29.399.0 — o juia_muted de 15/09 do celular particular do Juliano sumiu: o state da conversa é regravado
+        // por vários caminhos e a flag se perdeu. Segunda trava, que não depende do state: telefone cadastrado em
+        // professionals (Juliano e Dwight) nunca é tratado como cliente pela JuIA (pedido do Juliano, 04/12/2026).
+        {
+          const k8 = String(phone).replace(/\D/g, '').slice(-8)
+          const { data: equipe } = await admin.from('professionals').select('id').like('phone', `%${k8}`).limit(1)
+          if (k8.length === 8 && equipe && equipe.length) {
+            console.log('[whatsapp-webhook] telefone da equipe: guardado sem resposta', phone)
+            return json({ ok: true, muted: true, equipe: true })
+          }
+        }
         // v29.141.0 — registro único da JuIA (state.last_question, ver PERGUNTAS em ju-ia-site):
         // qualquer pergunta aberta dela — confirmação do serviço de sempre, oferta 1/2, escolha
         // de encaixe, lista de espera — tem a mesma prioridade que cancelar/remarcar tinham

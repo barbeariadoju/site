@@ -1,3 +1,17 @@
+## 29.399.0 — Celular particular do Juliano e do Dwight: a JuIA não interage (04/12)
+
+Pedido do Juliano, 04/12/2026: quando ele manda mensagem do celular particular para o WhatsApp da barbearia, a JuIA
+não precisa interagir. Isso já tinha sido feito em 15/09 (v29.191.0, `state.juia_muted`), mas a flag sumiu: o state da
+conversa é regravado por vários caminhos do webhook e da JuIA, e um deles levou a flag embora sem ninguém perceber.
+
+- A flag foi religada na conversa do particular dele (banco, sem número no repositório).
+- Segunda trava, que não depende do state: o `whatsapp-webhook` agora confere se o telefone está cadastrado em
+  `professionals` (últimos 8 dígitos). Se estiver, a mensagem fica guardada e nada responde: nem JuIA, nem pesquisa,
+  nem lead, nem push. Vale para o Juliano e para o Dwight; os dois telefones estão no cadastro da Equipe.
+
+Erro meu registrado: mais cedo no mesmo dia eu disse ao Juliano que o particular dele "já tinha" esse ajuste, sem conferir
+no banco. Não tinha mais.
+
 ## 29.398.0 — JuIA: humildade sempre, nunca "especialista" (04/12)
 
 Caso de 04/12/2026, 15h36: um cliente com horário às 17h15 perguntou "procurei vocês pois quero um especialista em barba.
