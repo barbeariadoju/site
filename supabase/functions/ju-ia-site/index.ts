@@ -642,14 +642,14 @@ const findProduct=(name:string)=>products.find(p=>normalize(p.name)===normalize(
 // banco é a de sempre, e o término da exceção quando o dia foi esticado. Sem resposta do banco, o padrão.
 async function fechamentoDoDiaMin(supabase:any,iso:string){
  const sab=new Date(iso+'T12:00:00-03:00').getUTCDay()===6
- const padrao=sab?15*60:19*60
+ const padrao=sab?17*60:20*60 // v29.395.0: com o Dwight, 20h de terça a sexta e 17h no sábado
  try{
   const {data}=await supabase.rpc('closing_rule',{p_date:iso})
   const r=Array.isArray(data)?data[0]:data
   const le=String(r?.latest_end||'')
   if(!/^\d\d:\d\d/.test(le))return padrao
   const m=Number(le.slice(0,2))*60+Number(le.slice(3,5))
-  return m===(sab?15*60:19*60+20)?padrao:m
+  return m===padrao?padrao:m
  }catch{return padrao}
 }
 async function diaAbertoAntes(supabase:any,iso:string,durationMinutes:number,hojeISO:string,maxDays=6){
@@ -1215,7 +1215,7 @@ Deno.serve(async req=>{
   const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
   if(wd<2)return null
   const fim=await fechamentoDoDiaMin(supabase,iso)
-  if(fim===(wd===6?15*60:19*60))return null
+  if(fim===(wd===6?17*60:20*60))return null
   return{data:formatDateBR(iso),dia:emDia(iso),atende_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`}
  }))).filter(Boolean)
  // v29.247.0 — Abrir/Fechar a barbearia (migração 180): quando o Juliano fechou o dia mais cedo,
@@ -1324,7 +1324,8 @@ Você é a JuIA, atendente e consultora comercial da Barbearia do Ju, no WhatsAp
 - Se você listou 2 ou mais opções e o cliente só pergunta o valor, isso não é escolha: responda o preço de cada uma e mantenha a pergunta aberta.`,
 `# AGENDA E HORÁRIOS
 - Abreviações comuns do cliente: "nn"/"n" = não, "pk"/"pq" = porque, "vc" = você, "hj" = hoje, "amnh" = amanhã, "tb"/"tbm" = também, "dps" = depois, "blz" = beleza. "Amanhã nn dá" é recusa do dia, nunca pedido.
-- Funcionamento: terça a sexta 08:30–19:00; sábado 08:30–15:00; domingo e segunda fechado. O último atendimento pode TERMINAR até 19:20 de terça a sexta (15:00 no sábado): o último horário depende da duração do serviço, e quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Para o cliente, o horário de funcionamento continua sendo até 19:00; não anuncie os 19:20. Além disso, nunca ofereça esticar; exceção é só com o Juliano. A barbearia abre às 08:30, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
+- Funcionamento: terça a sexta 08:30–20:00; sábado 08:30–17:00; domingo e segunda fechado. O último atendimento TERMINA até 20:00 de terça a sexta (17:00 no sábado): o último horário depende da duração do serviço, e quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
+- Equipe (desde 03/12/2026): de terça a sexta, a partir das 16:30, e no sábado, a partir das 15:00, quem atende é o Dwight, barbeiro parceiro da casa; antes disso, o Juliano. O sistema avisa isso sozinho na confirmação da reserva; se o cliente perguntar quem vai atender, responda por essa regra. Se o cliente fizer questão do Juliano, ofereça um horário antes das 16:30 (sábado, antes das 15:00). Nunca fale mal nem compare os dois. A barbearia abre às 08:30, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
 - O dia que o cliente ESCREVEU é o dia do pedido. Nunca troque por outro dia sem dizer. Dia em que não abrimos (domingo, segunda ou dia da lista de fechamento): a PRIMEIRA coisa da resposta é dizer que naquele dia não abrimos, e só depois ofereça o dia seguinte, como pergunta. Se ele disser só o número do dia, confira que dia da semana cai.
 - Horário fora do funcionamento: diga na hora, com clareza, e ofereça o possível mais próximo.
 - "Antes das X", "até as X" = limite de horário, não o horário escolhido. "Depois das X", "a partir das X", "após as X" = piso. Nos dois casos deixe updates.time em null e use intent "availability"; o sistema filtra.
@@ -3368,7 +3369,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      // v28.61.0: push dedicado se o horário remarcado terminar depois do fechamento
      try{
       const rsEndMin=Number(String(rescheduled.start_time).slice(0,2))*60+Number(String(rescheduled.start_time).slice(3,5))+Number(rescheduled.duration_minutes||0)
-      const rsCloseMin=new Date(String(rescheduled.booking_date)+'T12:00:00-03:00').getUTCDay()===6?15*60:19*60
+      const rsCloseMin=new Date(String(rescheduled.booking_date)+'T12:00:00-03:00').getUTCDay()===6?17*60:20*60
       if(rsEndMin>rsCloseMin&&pushSecret&&supabaseUrl)await fetch(`${supabaseUrl}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecret},body:JSON.stringify({custom:{title:'⏰ Atendimento estendido marcado',body:`${rescheduled.customer_name||''} remarcou para ${formatDateBR(rescheduled.booking_date)} às ${String(rescheduled.start_time).slice(0,5)} (${rescheduled.service_name}) — termina depois do fechamento.`,url:'/admin-agenda.html?app=1',tag:`extended-${rescheduled.id}`}})}).catch(()=>{})
      }catch(extErr){console.error('[ju-ia-site] push estendido remarcacao',extErr)}
      next.pending_reschedule_booking_id=null
@@ -3531,7 +3532,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      // v29.221.0 (caso Jessica): "o Ju estica" só quando o atendimento termina depois do fechamento.
      const [ehR,emR]=String(time).split(':').map(Number)
      const varaR=ehR*60+emR+duration>(isSatR?15:19)*60
-     reply=`${varaR?`Nosso horário normal vai até ${isSatR?'15:00':'19:00'}, mas pra você o Ju estica: consigo te encaixar às ${time} sim 😊`:`${time} está livre em ${formatDateBR(next.date)}.`} Confirmo a mudança de ${formatDateBR(target.booking_date)} às ${String(target.start_time).slice(0,5)} para ${formatDateBR(next.date)} às ${time}? Responda sim ou não.`
+     reply=`${varaR?`Nosso horário normal vai até ${isSatR?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar às ${time} sim 😊`:`${time} está livre em ${formatDateBR(next.date)}.`} Confirmo a mudança de ${formatDateBR(target.booking_date)} às ${String(target.start_time).slice(0,5)} para ${formatDateBR(next.date)} às ${time}? Responda sim ou não.`
      actions=[{label:'Sim, remarcar',message:'Sim, pode remarcar'},{label:'Não, manter',message:'Não, manter o horário atual'}]
      handoff=false
     }else if(allSlots.length){
@@ -5364,7 +5365,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       next.time=esticado
       next.upsell_offer_done=true // atendimento que vara o fechamento nunca leva oferta de venda
       respostaConferidaNaAgenda=true // extended_close_slot_ok já validou colisão e bloqueio
-      reply=`Nosso horário normal vai até ${isSatX?'15:00':'19:00'}, mas pra você o Ju estica: consigo te encaixar ${emDia(alternativa.date)} às ${esticado} 😊 Posso confirmar?`
+      reply=`Nosso horário normal vai até ${isSatX?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar ${emDia(alternativa.date)} às ${esticado} 😊 Posso confirmar?`
       actions=[{label:`Confirmar ${esticado}`,message:`Quero reservar ${esticado}`}]
      }else{
       reply=`Meu último horário ${emDia(alternativa.date)} é ${ultimo}. Depois disso o Juliano às vezes abre uma exceção — vou falar com ele agora e já te respondo, tá? 😊 Se preferir garantir logo, reservo ${ultimo} pra você.`
@@ -5751,7 +5752,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       const [ehX,emX]=String(effectiveTime).split(':').map(Number)
       const varaFechamento=ehX*60+emX+duration>(isSatX?15:19)*60
       reply=varaFechamento
-       ?`Nosso horário normal vai até ${isSatX?'15:00':'19:00'}, mas pra você o Ju estica: consigo te encaixar às ${effectiveTime} sim 😊 Posso confirmar?`
+       ?`Nosso horário normal vai até ${isSatX?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar às ${effectiveTime} sim 😊 Posso confirmar?`
        :`Sim, ${emDia(next.date)} às ${effectiveTime} está livre. Posso confirmar?`
       actions=[{label:`Confirmar ${effectiveTime}`,message:`Quero reservar ${effectiveTime}`}]
       next.time=effectiveTime
@@ -6403,7 +6404,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // estendido, regra do Juliano de 06/08) — o push genérico acima não destaca isso.
       try{
         const extEndMin=Number(String(next.time).slice(0,2))*60+Number(String(next.time).slice(3,5))+duration
-        const extCloseMin=new Date(next.date+'T12:00:00-03:00').getUTCDay()===6?15*60:19*60
+        const extCloseMin=new Date(next.date+'T12:00:00-03:00').getUTCDay()===6?17*60:20*60
         if(extEndMin>extCloseMin){
           const extPushSecret=Deno.env.get('PUSH_WEBHOOK_SECRET')
           const extSupabaseUrl=Deno.env.get('SUPABASE_URL')
@@ -6567,7 +6568,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // do horário: vem antes do fecho.
       const premioNota=clubeCobriuTudo||!(rewardApplied&&freedService)||!(verifiedPhone&&hasCustomer)||next.other_person?'':` ${freedService.name} por nossa conta (fidelidade).`
       void loyaltyNote;void prepayNote
-      reply=`Reservado! ${firstName(next.name)}, ${emDia(next.date)} às ${next.time}: ${chosen.map((s:any)=>s.name).join(' + ')} (${precoMostrado}).${premioNota}${barbaPadraoNota}${clubeNota}${prodText}${sinalNote} Te espero na Barbearia do Ju.${firstVisitAsk}${upsellAsk}`
+      // v29.395.0 — Dwight, barbeiro parceiro (16h30–20h ter-sex, 15h–17h sáb). A reserva já nasce com o profissional
+      // da faixa (trigger no banco); quando não é o Juliano, a confirmação diz quem atende, e o fecho deixa de ser "Te espero".
+      let parceiroNota=''
+      try{
+       const {data:prRow}=await supabase.from('bookings').select('professionals(display_name,is_owner)').eq('id',bookingId).maybeSingle()
+       const pr:any=(prRow as any)?.professionals
+       if(pr&&pr.is_owner===false&&pr.display_name)parceiroNota=` Nesse horário quem te atende é o ${pr.display_name}, barbeiro parceiro da casa.`
+      }catch(prErr){console.error('[ju-ia-site] profissional da reserva',prErr)}
+      reply=`Reservado! ${firstName(next.name)}, ${emDia(next.date)} às ${next.time}: ${chosen.map((s:any)=>s.name).join(' + ')} (${precoMostrado}).${premioNota}${barbaPadraoNota}${clubeNota}${prodText}${sinalNote}${parceiroNota}${parceiroNota?' Te esperamos':' Te espero'} na Barbearia do Ju.${firstVisitAsk}${upsellAsk}`
       actions=[{label:'Falar com a barbearia',url:'https://wa.me/5511967073038?text='+encodeURIComponent(`Olá, sou ${next.name}. Tenho um agendamento confirmado para ${next.date} às ${next.time}.`),primary:true}]
       next.completed=true
       delete next.piso_horario // v29.343.0: a restrição de horário era desta reserva
@@ -7230,7 +7239,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
    // Dia que não abre (domingo/segunda) sem outro dia citado: vale a regra de terça a sexta.
    const sabado=wdF===6
    // v29.392.0: dia esticado pelo Juliano (closing_rule) usa o fechamento do dia, não o 19h/15h fixo.
-   const fimPadraoF=sabado?15*60:19*60
+   const fimPadraoF=sabado?17*60:20*60
    const fimF=wdF>=2?await fechamentoDoDiaMin(supabase,diaF):fimPadraoF
    const esticadoF=fimF!==fimPadraoF
    const limiteF=`${String(Math.floor(fimF/60)).padStart(2,'0')}:${String(fimF%60).padStart(2,'0')}`
@@ -7242,8 +7251,8 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
      esticadoF
       ?`${emDiaCap(diaF)} o atendimento vai até as ${Math.floor(fimF/60)}h${fimF%60?String(fimF%60).padStart(2,'0'):''}, então ${hTxt} não consigo.`
      :sabado
-      ?`No sábado o atendimento vai até as 15h, então ${hTxt} não consigo. De terça a sexta atendo até as 19h, se ficar melhor pra você.`
-      :`O atendimento vai até as 19h de terça a sexta, então ${hTxt} não consigo. No sábado atendo das 8h30 às 15h, se ficar melhor pra você.`,
+      ?`No sábado o atendimento vai até as 17h, então ${hTxt} não consigo. De terça a sexta atendemos até as 20h, se ficar melhor pra você.`
+      :`O atendimento vai até as 20h de terça a sexta, então ${hTxt} não consigo. No sábado atendemos das 8h30 às 17h, se ficar melhor pra você.`,
      'Se quiser, vejo um horário mais cedo.'
     ].filter(Boolean).join(' ')
     next.time=null;next.period=null

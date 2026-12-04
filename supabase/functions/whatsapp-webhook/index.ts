@@ -1760,7 +1760,14 @@ Deno.serve(async (request: Request) => {
                 await admin.from('return_invites').update({ status: 'accepted', result_booking_id: novoId, suggested_date: pendInvite.date, suggested_time: escolhido, responded_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', pendInvite.invite_id)
                 // v29.155.0 — o valor sai sempre, neutro, como em qualquer confirmação da JuIA.
                 const valorTxt = precoReserva > 0 ? ` (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(precoReserva)})` : ''
-                await sendWhatsapp(phone, `Prontinho. Seu retorno está reservado: ${pendInvite.service_name} em ${formatDateBR(pendInvite.date)} às ${escolhido}${valorTxt}. Te espero. Qualquer imprevisto, é só me chamar por aqui.`)
+                // v29.395.0 — horário do Dwight (barbeiro parceiro): a confirmação diz quem atende.
+                let parceiroTxt = ''
+                try {
+                  const { data: prRow } = await admin.from('bookings').select('professionals(display_name,is_owner)').eq('id', novoId).maybeSingle()
+                  const pr: any = (prRow as any)?.professionals
+                  if (pr && pr.is_owner === false && pr.display_name) parceiroTxt = ` Nesse horário quem te atende é o ${pr.display_name}, barbeiro parceiro da casa.`
+                } catch (prErr) { console.error('[whatsapp-webhook] profissional do retorno', prErr) }
+                await sendWhatsapp(phone, `Prontinho. Seu retorno está reservado: ${pendInvite.service_name} em ${formatDateBR(pendInvite.date)} às ${escolhido}${valorTxt}.${parceiroTxt} ${parceiroTxt ? 'Te esperamos' : 'Te espero'}. Qualquer imprevisto, é só me chamar por aqui.`)
                 const pushSecretRet = Deno.env.get('PUSH_WEBHOOK_SECRET')
                 if (pushSecretRet) {
                   await fetchWithTimeout(`${supabaseUrl}/functions/v1/send-push`, {
@@ -2480,7 +2487,7 @@ Deno.serve(async (request: Request) => {
             // v29.170.0 — caso Venilson (21h54): "está atendendo na cadeira agora" às dez da noite.
             const hSP = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
             const wdSP = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })).getDay()
-            const naCadeira = wdSP >= 2 && wdSP <= 6 && hSP >= 8 && hSP < (wdSP === 6 ? 15 : 19)
+            const naCadeira = wdSP >= 2 && wdSP <= 6 && hSP >= 8 && hSP < (wdSP === 6 ? 15 : 17) // v29.395.0: o Juliano sai às 16h30 (depois é o Dwight)
             reply = naCadeira ? `O Juliano está atendendo na cadeira agora, mas eu já te adianto: ${reply}` : `O Juliano já encerrou por hoje, mas eu já te adianto: ${reply}`
             handoff = false
           }

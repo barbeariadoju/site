@@ -611,7 +611,7 @@ console.log(`Simulador da JuIA — hoje ${hoje}, segunda ${segunda}, terça ${te
   const hist = [{ role: 'assistant', content: 'Para Corte de cabelo infantil hoje, estes são os horários disponíveis: 15:30. Qual você prefere?' }]
   const r1 = await turno({ msg: 'Vc fica até q horas aberto', state: base, history: hist,
     ai: { intent: 'availability', reply: 'Para Corte de cabelo infantil hoje, estes são os horários disponíveis: 15:30. Qual você prefere?', updates: { date: hoje } }, contexto: ctxCliente('Gil Teste'), vagas: { [hoje]: ['15:30'] } })
-  checar('39a até que horas: responde o horário de funcionamento', /atendemos até (19|15)h|encerramos/.test(r1.reply), r1.reply)
+  checar('39a até que horas: responde o horário de funcionamento', /atendemos até (20|17)h|encerramos/.test(r1.reply), r1.reply)
   const r2 = await turno({ msg: 'Entendi', state: { ...base, last_requested_time: '15:30' }, history: hist,
     ai: { intent: 'book', reply: 'Vou ver.', updates: { date: hoje, time: '15:30' } }, contexto: ctxCliente('Gil Teste'), vagas: { [hoje]: ['15:30'] } })
   checar('39b "Entendi" não aceita o horário', !/está livre|confirmar esse agendamento/.test(r2.reply) && !reservou(r2) && /quando decidir/i.test(r2.reply), r2.reply)
@@ -1899,7 +1899,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
 // que a JuIA informa. Bloqueio de almoço não muda nada. Só roda em dia aberto e antes do horário do bloqueio.
 {
   const wd = new Date(hoje + 'T12:00:00Z').getUTCDay()
-  const lim = wd === 6 ? 15 : (wd >= 2 && wd <= 5 ? 19 : 0)
+  const lim = wd === 6 ? 17 : (wd >= 2 && wd <= 5 ? 20 : 0) // v29.395.0: expediente com o Dwight
   const agora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
   const ini = `${String(lim - 1).padStart(2, '0')}:30`
   if (lim && agora < ini) {
@@ -1937,7 +1937,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const amanhaIso = new Date(new Date(hoje + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10)
   const amanhaWd = new Date(amanhaIso + 'T12:00:00Z').getUTCDay()
   const r = await turno({ msg: 'Amanhã até que horas atende ?', ai: { intent: 'availability', reply: 'Consigo te atender amanhã sim!', updates: { date: dia1 } }, contexto: ctxCliente('Gui Teste') })
-  const esperado = amanhaWd === 0 || amanhaWd === 1 ? /Amanhã não estamos abertos/ : new RegExp(`Amanhã atendemos até ${amanhaWd === 6 ? 15 : 19}h`)
+  const esperado = amanhaWd === 0 || amanhaWd === 1 ? /Amanhã não estamos abertos/ : new RegExp(`Amanhã atendemos até ${amanhaWd === 6 ? 17 : 20}h`)
   checar('136 "amanhã até que horas?" responde o horário de amanhã', esperado.test(r.reply), r.reply)
 }
 
@@ -2154,13 +2154,13 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
 // 153. v29.374.0 — segunda 23/11/2026: Gui "Consegue me atender hoje depois das 19hr?" ouviu "Consigo te atender amanhã sim!";
 //      "As 19:30 vc atenderia?" ouviu "só como exceção autorizada pelo Juliano; vou repassar". Depois do fechamento: não dá.
 {
-  const r1 = await turno({ msg: 'Consegue me atender hoje depois das 19hr?\nCabelo e barba ?', ai: { intent: 'availability', reply: 'Consigo te atender amanhã sim!', updates: { services: ['Corte + Barba Express'] } }, contexto: ctxCliente('Gui Teste'), vagas: { [hoje]: ['17:00'], [dia1]: ['09:00'] } })
-  checar('153a "depois das 19h": vai até as 19h, não consigo', /até as 19h/.test(r1.reply) && /não consigo/.test(r1.reply) && !/Consigo te atender/.test(r1.reply), r1.reply)
-  const r2 = await turno({ msg: 'As 19:30 vc atenderia?', ai: { intent: 'other', reply: 'O horário normal de atendimento encerra às 19h. Às 19h30 só seria possível como uma exceção autorizada pelo Juliano; vou repassar sua disponibilidade para ele.', updates: {} }, contexto: ctxCliente('Cliente Teste') })
-  checar('153b "às 19:30": sem exceção nem recado prometido', /até as 19h/.test(r2.reply) && !/exceção|repassar/.test(r2.reply) && !r2.saidas.some((s: any) => /Recado de cliente/.test(JSON.stringify(s.body || ''))), r2.reply)
+  const r1 = await turno({ msg: 'Consegue me atender hoje depois das 20hr?\nCabelo e barba ?', ai: { intent: 'availability', reply: 'Consigo te atender amanhã sim!', updates: { services: ['Corte + Barba Express'] } }, contexto: ctxCliente('Gui Teste'), vagas: { [hoje]: ['17:00'], [dia1]: ['09:00'] } })
+  checar('153a "depois das 20h": vai até as 20h, não consigo', /até as 20h/.test(r1.reply) && /não consigo/.test(r1.reply) && !/Consigo te atender/.test(r1.reply), r1.reply)
+  const r2 = await turno({ msg: 'As 20:30 vc atenderia?', ai: { intent: 'other', reply: 'O horário normal de atendimento encerra às 19h. Às 19h30 só seria possível como uma exceção autorizada pelo Juliano; vou repassar sua disponibilidade para ele.', updates: {} }, contexto: ctxCliente('Cliente Teste') })
+  checar('153b "às 20:30": sem exceção nem recado prometido', /até as 20h/.test(r2.reply) && !/exceção|repassar/.test(r2.reply) && !r2.saidas.some((s: any) => /Recado de cliente/.test(JSON.stringify(s.body || ''))), r2.reply)
   const sab = proxima(6) === hoje ? somar(hoje, 7) : proxima(6)
-  const r3 = await turno({ msg: 'Sábado às 16h tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: sab, time: '16:00' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [sab]: ['10:00'] } })
-  checar('153c sábado às 16h: sábado vai até as 15h', /sábado o atendimento vai até as 15h/.test(r3.reply), r3.reply)
+  const r3 = await turno({ msg: 'Sábado às 17:30 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: sab, time: '17:30' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [sab]: ['10:00'] } })
+  checar('153c sábado às 17h30: sábado vai até as 17h', /sábado o atendimento vai até as 17h/.test(r3.reply), r3.reply)
   const r4 = await turno({ msg: 'Amanhã às 18:20 tem?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dia1, time: '18:20' } }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['18:20'] } })
   checar('153d horário antes do fechamento segue o fluxo normal', !/não consigo/.test(r4.reply), r4.reply)
 }
@@ -2179,7 +2179,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r4 = await turno({ msg: 'Sábado vocês atendem até que horas?', ai: { intent: 'other', reply: 'Posso ajudar com mais alguma coisa?' }, contexto: ctxCliente('Cliente Teste'), fechamento: { [sab]: '17:00' } })
   checar('171d "sábado até que horas" no dia esticado: até 17h', /até 17h/.test(r4.reply) && !/até 15h/.test(r4.reply), r4.reply)
   const r5 = await turno({ msg: 'Sábado vocês atendem até que horas?', ai: { intent: 'other', reply: 'Posso ajudar com mais alguma coisa?' }, contexto: ctxCliente('Cliente Teste') })
-  checar('171e sábado normal continua até 15h', /até 15h/.test(r5.reply), r5.reply)
+  checar('171e sábado normal vai até 17h (com o Dwight)', /até 17h/.test(r5.reply), r5.reply)
 }
 
 // 154. v29.376.0 — caso Luciano (25/11/2026, 13h23): "Pra depois das 17, você consegue 2 vagas?" não virou grupo, a JuIA

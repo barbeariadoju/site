@@ -32,7 +32,12 @@ Dono e único barbeiro: **Juliano Bruno Lopes Padilha**, farmacêutico
 (especialista em Farmácia Clínica e Prescrição Farmacêutica, USF) e barbeiro.
 
 Isso condiciona tudo: é **um barbeiro, um cliente por vez, terça a sábado**,
-capacidade de ~215 atendimentos/mês. Estratégias desenhadas para resolver falta
+capacidade de ~215 atendimentos/mês.
+
+**Desde 03/12/2026 há um barbeiro parceiro, o Dwight** (v29.395.0): das 16h30 às 20h de terça a sexta e das 12h às
+17h no sábado, com 50% do valor cheio do serviço e 50% do lucro do produto. A agenda continua com uma cadeira só. A
+escala fica em `professional_schedules`, e a reserva nasce com o profissional da faixa de horário. O acerto com ele é
+feito na aba Equipe. Tudo o que é de marca, conteúdo e farmacêutico continua sendo do Juliano. Estratégias desenhadas para resolver falta
 de volume (escrever 50 artigos, campanha de massa) atacam um problema que ele não
 tem. O gargalo é **ocupação das janelas vazias e ticket médio**, não tráfego bruto.
 

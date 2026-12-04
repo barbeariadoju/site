@@ -1,3 +1,47 @@
+## 29.395.0 — Dwight, barbeiro parceiro: quem atendeu, 50% do valor cheio e agenda até 20h (04/12)
+
+Pedido do Juliano, 04/12/2026: o Dwight (amigo, barbeiro) começou em 03/12. Ele trabalha das 16h30 às 20h de terça a
+sexta e das 12h às 17h no sábado. O acordo é 50% de tudo o que ele fizer. Era preciso separar o que cada um atendeu
+para fechar a conta com ele.
+
+O sistema já tinha o módulo do 2º profissional (v29.32.0: cadastro, cota-parte, extrato, fechamento e recibo na aba
+**Equipe**), mas nunca tinha sido usado. Faltavam o cadastro dele, a regra combinada e um jeito de dizer quem atendeu.
+
+Decisões do Juliano (perguntadas uma a uma):
+- **Serviço: 50% do valor cheio.** A taxa da maquininha fica com a casa. O módulo descontava a taxa antes (contrato
+  v2.0, cl. 3.1.1). Virou opção **por pessoa** (`professionals.service_fee_shared`, falso para o Dwight) e não mudança
+  geral, para não reescrever a regra de um contrato que pode voltar a valer para outro parceiro.
+- **Produto: 50% do lucro** (preço − taxa − custo), como o módulo já fazia. Produto sem custo cadastrado entra como
+  pendência de valor zero, para não pagar sobre o preço cheio.
+- **Login próprio e limitado:** fica para a próxima etapa, porque depende do e-mail dele.
+- **Agenda até 20h de terça a sexta e até 17h no sábado.**
+
+O que mudou:
+- **Banco (migration 224):** Dwight cadastrado (50%, valor cheio). Tabela `professional_schedules` com a escala de cada
+  um: Juliano das 8h30 às 16h30 (sábado até 15h), Dwight das 16h30 às 20h (sábado das 12h às 17h). A tabela tem GRANT
+  explícito, pelo aviso da Supabase de 30/10. `professional_for_slot()` e o gatilho `trg_bookings_professional_default`
+  fazem toda reserva nova já nascer com o profissional da faixa de horário. Na sobreposição de sábado (12h–15h) fica o
+  Juliano. Remarcação acompanha o horário novo, a menos que alguém tenha escolhido à mão.
+- **Concluir:** campo "Quem atendeu" no topo, já marcado com o profissional da reserva. Um toque troca. Só aparece com
+  mais de um profissional ativo. A troca vai junto no `admin-booking-status`, antes da cota ser calculada.
+- **Atendimentos já feitos:** reservas sem profissional antes de 03/12 ficaram com o Juliano; de 03/12 em diante, pela
+  escala. Os dois últimos de 03/12 (17h30 e 18h30) ficaram com o Dwight, a pedido do Juliano. A cota foi lançada:
+  R$ 25 + R$ 25.
+- **Expediente:** `closing_rule` passa a ser 20h de terça a sexta (último início 19h40) e 17h no sábado, no lugar da
+  exceção pontual de 03-05/12. Saíram os 61 bloqueios "Sem atendimento depois das 17h" (02/12 até 31/03), que eram do
+  Juliano sozinho. O bloqueio de 10/12 das 12h em diante, sem motivo escrito, ficou como estava.
+- **JuIA:** o padrão passou a 20h/17h no prompt, nas respostas de "até que horas" e "depois do fechamento" e nos pushes
+  de atendimento estendido. O prompt ganhou a regra da equipe: depois das 16h30 (sábado, depois das 15h) quem atende é
+  o Dwight, e quem fizer questão do Juliano recebe horário antes disso. A confirmação da reserva (JuIA e convite de
+  retorno) diz "Nesse horário quem te atende é o Dwight, barbeiro parceiro da casa." e fecha com "Te esperamos".
+  No webhook, o "o Juliano está atendendo na cadeira" vale até as 17h.
+- Simulador: 39a, 134, 136, 153a-c e 171e atualizados para o horário novo, **431 ok**. As 7 falhas são as de sempre,
+  que dependem do dia da semana. `npm test`: 457 unitários e 98 e2e ok.
+
+**Fica de fora, de propósito:** horário no site (páginas, schema `openingHours`) e no Google. É informação pública e
+o Juliano decide quando anunciar. Também não entrou atendimento simultâneo no sábado das 12h às 15h: a agenda continua
+com uma cadeira só, então nessa faixa o Dwight entra só no encaixe, combinado na mão.
+
 ## 29.394.0 — JuIA: "01" vale "1" (caso Julião) e "agradeço a lista" não repete o bloco da espera (caso Vinicius)
 
 Revisão diária de 04/12/2026 (29 conversas de 03/12 10h a 04/12 10h30). Simulador: cenários 173 e 174 novos, **431 ok**;

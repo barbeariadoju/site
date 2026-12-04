@@ -116,6 +116,9 @@ Deno.serve(async (request: Request) => {
     // customer_already_reviewed passou a ler esse flag (migration 128) — e desliga o pedido
     // deste atendimento. Booleano puro.
     const markGoogleReviewed = body?.mark_google_reviewed === true
+    // v29.395.0 — "Quem atendeu" no Concluir (Dwight, parceiro desde 03/12/2026). A reserva já nasce com o
+    // profissional da faixa de horário (trigger trg_bookings_professional_default); aqui só a troca manual.
+    const professionalId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(body?.professional_id || '')) ? String(body.professional_id) : ''
     // v29.20.0 — caixinha (gorjeta) e cortesia, vindas do modal "Concluir atendimento".
     // Caixinha fica FORA do faturamento (é do barbeiro), só registrada. Cortesia zera o
     // serviço na receita do Financeiro (tela trata) e o trigger de fidelidade pula o ponto.
@@ -266,6 +269,11 @@ Deno.serve(async (request: Request) => {
     if (hasPaymentMethodChange) updatePayload.payment_method = paymentMethod
     if (hasPaymentMethodChange && paymentMethod === 'prazo') updatePayload.payment_due_date = paymentDueDate
     if (hasProductsPaymentMethodChange) updatePayload.products_payment_method = productsPaymentMethod
+    if (professionalId && professionalId !== current.professional_id) {
+      const { data: prof } = await admin.from('professionals').select('id').eq('id', professionalId).eq('status', 'ativo').maybeSingle()
+      if (!prof) return fail('validation_professional', 'Profissional não encontrado ou inativo.', 400, { requestId, professionalId })
+      updatePayload.professional_id = professionalId
+    }
     if (hasGoogleReviewChange) updatePayload.request_google_review = requestGoogleReview
     if (markGoogleReviewed) {
       updatePayload.request_google_review = false
