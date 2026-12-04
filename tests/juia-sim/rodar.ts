@@ -2370,5 +2370,21 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r2 = await turno({ msg: 'Tem amanhã?', state: st, history: hist, ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia1 } }, contexto: ctxCliente('Cliente Teste'), vagas: { [dia1]: ['10:00', '17:30'] } })
   checar('170d sem largar a restrição, o piso continua valendo', !/10:00/.test(r2.reply), r2.reply)
 }
+// 173. v29.394.0 — caso Julião (03/12/2026, 18h35): "01" à pergunta "É corte ou corte + barba?" ouviu "Vamos marcar! Me
+//      diz o serviço". Zero à esquerda vale o número da lista.
+{
+  const hist = [{ role: 'user', content: 'Pode ser amanhã 19:15' }, { role: 'assistant', content: 'Amanhã às 19:15 está livre. É corte ou corte + barba?\n*1* — Corte\n*2* — Corte + barba\n*3* — Só a barba' }]
+  const st = { date: dia1, time: '13:05', name: 'Juliao Teste', pending_service_pick: { at: new Date().toISOString() }, last_question: { kind: 'service_pick', at: new Date().toISOString(), reply: 'É corte ou corte + barba?' } }
+  const r = await turno({ msg: '01', state: st, history: hist, ai: { intent: 'book', reply: 'Ok', updates: {} }, contexto: ctxCliente('Juliao Teste'), vagas: { [dia1]: ['13:05', '13:30'] } })
+  checar('173 "01" na lista reserva o Corte de cabelo', r.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args?.p_service_name === 'Corte de cabelo' && !/me diz o serviço/i.test(r.reply), r.reply)
+}
+// 174. v29.394.0 — caso Vinicius (03/12/2026, 16h29): já inscrito na espera de hoje, "Nossa, precisava hj, esqueci de
+//      marcar horario, agradeço a lista" recebeu o bloco inteiro de novo. Agradecer a lista confirma, sem repetir.
+{
+  const fala = 'Boa tarde, Vinicius! Poxa, hoje a agenda já está cheia. Deixei seu nome na lista de espera: se alguém desmarcar, te aviso na hora. Se preferir garantir, amanhã tenho alguns horários entre 12:20 e 16:15 (por exemplo 12:20, 13:30, 15:00 ou 16:15).'
+  const st = { espera_inscrita: hoje, date: dia1, services: ['Corte de cabelo'], name: 'Vinicius', pending_waitlist: { date: dia1, period: null, service_name: 'Corte de cabelo', service_price: 50, duration_minutes: 40 } }
+  const r = await turno({ msg: 'Nossa, precisava hj, esqueci de marcar horario, agradeço a lista', state: st, history: [{ role: 'assistant', content: fala }], ai: { intent: 'join_waitlist', reply: 'Ok', updates: {} }, contexto: ctxCliente('Vinicius'), vagas: { [dia1]: ['12:20', '13:30'] } })
+  checar('174 "agradeço a lista" confirma a espera sem repetir o bloco', /lista de espera de hoje/.test(r.reply) && !/agenda já está cheia|obrigado por avisar/i.test(r.reply) && !r.saidas.some((s: any) => s.url.includes('join-waitlist')), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

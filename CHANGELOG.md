@@ -1,3 +1,19 @@
+## 29.394.0 — JuIA: "01" vale "1" (caso Julião) e "agradeço a lista" não repete o bloco da espera (caso Vinicius)
+
+Revisão diária de 04/12/2026 (29 conversas de 03/12 10h a 04/12 10h30). Simulador: cenários 173 e 174 novos, **431 ok**;
+as 7 falhas (73b, 94, 95a, 144a, 144b, 153d, 171a) são as que dependem do dia e aparecem iguais no main sem esta mudança.
+
+- **Julião (03/12, 18h35):** à pergunta "É corte ou corte + barba?" respondeu "01" e ouviu "Vamos marcar! Me diz o serviço
+  que eu já deixo reservado". Zero à esquerda em número sozinho agora vale o número, na entrada da `ju-ia-site` e do
+  `whatsapp-webhook` (lembrete, convite e pesquisa também leem "1").
+- **Vinicius (03/12, 16h29):** já inscrito na lista de espera de hoje, escreveu "Nossa, precisava hj, esqueci de marcar
+  horario, agradeço a lista" e recebeu o bloco inteiro de novo, com "Imagina, acontece. Obrigado por avisar." na frente.
+  Agradecer a lista entra no OK da espera (v29.369.0, caso Dorival): a resposta é só a confirmação. O "Obrigado por avisar"
+  do "esqueci" não cola em cima dela.
+- **Visto e não mexido:** o "agenda cheia" pro Vinicius às 17h30 foi antes da v29.392.0 (expediente esticado, publicada às
+  17h40). O caso Jesse (final 0814) já foi corrigido na v29.391.0. O "Nos próximos dias" do convite ofereceu terça pro Flavio
+  com sexta aberta: é a regra dos dias fracos primeiro (v29.193.0). Ele pediu sexta e marcou sexta 18h, então ficou como está.
+
 ## 29.393.0 — JuIA aceita pedidos nos dias esticados até o horário liberado (prompt, "até que horas", troca de serviço)
 
 Pedido do Juliano, 03/12/2026: "faça a JuIA aceitar pedidos nestes dias até estes horários" (04/12 até 20h, sábado 05/12

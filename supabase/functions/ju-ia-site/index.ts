@@ -869,6 +869,9 @@ Deno.serve(async req=>{
  })()
  let message=String(body.message||'').trim().slice(0,500)
  if(!message)return respond({error:'Mensagem vazia.'},400)
+ // v29.394.0 — caso Julião (03/12/2026, 18h35): à pergunta "É corte ou corte + barba?" respondeu "01" e ouviu
+ // "Vamos marcar! Me diz o serviço". Zero à esquerda em número sozinho é o mesmo número da lista.
+ message=message.replace(/^0([1-9])([\s!.,]*)$/,'$1$2')
  // v29.294.0 — caso Bruno (15/10/2026, 03h26): o cabeçalho da foto dizia "foto de referência de
  // corte/barba/cor" e o "barba" do cabeçalho virou Barba Express na conta (R$ 140 por raspado + desenho).
  // O webhook não escreve mais isso; aqui tira de conversas que ainda tenham o texto velho.
@@ -3687,7 +3690,10 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // horário. "Me avise" depois de "Deixei seu nome na lista de espera" só confirma a inscrição feita.
  const jaNaEsperaDita=/deixei seu nome na lista de espera|seu nome já está na lista de espera/i.test(ultimaFalaJuIA)
  if(jaNaEsperaDita&&next.espera_inscrita&&next.espera_inscrita>=today()&&!extractRequestedTime(message)
-  &&(intent==='join_waitlist'||/\b(me\s+)?avis[ae]|\bme\s+(chama|fala)|\bpode\s+ser\b|\bcombinado\b|\bfechado\b|\bmaravilha\b|\b(ok|blz|beleza|certo|isso)\b/.test(normalizedQuestion))
+  // v29.394.0 — caso Vinicius (03/12/2026, 16h29): "Nossa, precisava hj, esqueci de marcar horario, agradeço a lista"
+  // recebeu o bloco inteiro de novo ("hoje a agenda já está cheia. Deixei seu nome na lista de espera…"). Agradecer
+  // a lista também é OK para a espera que já existe.
+  &&(intent==='join_waitlist'||/\b(me\s+)?avis[ae]|\bme\s+(chama|fala)|\bpode\s+ser\b|\bcombinado\b|\bfechado\b|\bmaravilha\b|\b(ok|blz|beleza|certo|isso)\b|\bagradec\w*|\bobrigad[oa]\b|\bvaleu\b|\bgrat[oa]\b/.test(normalizedQuestion))
   &&!weekdayDatesMentioned(normalizedQuestion,today()).length&&!/\b(sabado|terca|quarta|quinta|sexta|amanha)\b/.test(normalizedQuestion)){
   intent='join_waitlist'
   next.pending_waitlist=null
@@ -6790,7 +6796,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  }
  const avisouFalta=/\bdespertador\b|perdi a hora|nao consegui (ir|chegar|vir)|nao deu (pra|para) (ir|vir)|nao pude (ir|vir)|acabei nao (indo|vindo)|tive um imprevisto|\bimprevisto\b|me atrasei|dormi demais|\besqueci\b|passei mal|fiquei doente/.test(normalizedQuestion)
  const pediuDesculpa=/desculp\w*|\bperdao\b|foi mal|mil perdoes/.test(normalizedQuestion)
- if(faltaAcolhida||pontaRespondida){} // resposta sobre a falta já é fixa (v29.341.0): nem "Imagina" nem saudação por cima
+ if(faltaAcolhida||pontaRespondida||esperaJaConfirmada){} // v29.394.0: espera confirmada (Vinicius) não ganha "Obrigado por avisar"; resposta sobre a falta já é fixa (v29.341.0): nem "Imagina" nem saudação por cima
  else if((avisouFalta||pediuDesculpa)&&!fechouSolidario&&!noticiaTriste&&!/imagina|acontece|sem problema/i.test(reply)){
   const abertura=avisouFalta?'Imagina, acontece. Obrigado por avisar.':'Imagina, sem problema.'
   reply=`${perguntouComoEstou?'Tudo bem por aqui! ':''}${abertura} ${reply.replace(/^(?:tudo (?:bem|[óo]timo|certo|joia)[^.!?]*[.!?]\s*)?(?:(?:sem problema|imagina|n[ãa]o tem problema|fique tranquil[oa])[^.!?]*[.!?]\s*)?/i,'')}`.trim()

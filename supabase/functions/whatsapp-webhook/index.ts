@@ -374,6 +374,9 @@ Deno.serve(async (request: Request) => {
     const fromMe = data?.key?.fromMe === true
     const messageId = String(data?.key?.id || '')
     let text = String(data?.message?.conversation || data?.message?.extendedTextMessage?.text || '').trim()
+    // v29.394.0 — caso Julião (03/12/2026): "01" em resposta a lista numerada. Zero à esquerda em número
+    // sozinho vale o número (lembrete, convite, pesquisa e a JuIA leem "1").
+    if (!fromMe) text = text.replace(/^0([1-9])([\s!.,]*)$/, '$1$2')
 
     // v29.274.2 — reconexão depois da restrição do WhatsApp (01-02/10/2026): ao ler o QR de novo, a
     // Evolution pode reentregar o que chegou enquanto estava desconectada (desde 13h15 de 01/10), e a JuIA
