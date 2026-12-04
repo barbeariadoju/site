@@ -1,3 +1,25 @@
+## 29.398.0 — JuIA: humildade sempre, nunca "especialista" (04/12)
+
+Caso de 04/12/2026, 15h36: um cliente com horário às 17h15 perguntou "procurei vocês pois quero um especialista em barba.
+Esse profissional é especialista em barba?", e a JuIA respondeu "Sim. O Juliano trabalha com barba e faz o desenho...".
+O Juliano corrigiu na mão: temos formação em barbearia, nenhuma especialização aprofundada, contamos com a experiência
+do dia a dia, e se o cliente achar que está bom, ficaremos felizes em atender. A regra dele: humildade sempre, nunca nos
+colocar como especialistas em nada.
+
+- Regra nova no "Como escrever" do prompt: nunca apresentar a casa, o Juliano ou o Dwight como especialistas,
+  referência, "os melhores" ou experts; o que se diz é formação em barbearia, experiência do dia a dia e cuidado; nunca
+  começar com "Sim" diante de um título que a casa não tem.
+- Pergunta com "especialista", "especializado", "especialização", "especialidade", "expert" ou "referência em" tem
+  resposta fixa no tom do Juliano, sem lista de horários por cima: "Temos formação em barbearia e contamos com a
+  experiência do dia a dia, sem nenhuma especialização aprofundada. Se fizer sentido para você, ficaremos felizes em te
+  atender."
+- A resposta fixa sobre a formação de farmacêutico perdeu o título "especialista em Farmácia Clínica..." (mesma régua)
+  e o "é ele quem faz todos os atendimentos", que deixou de ser verdade com o Dwight.
+- Simulador: cenários 176a e 176b.
+
+Contra a recomendação óbvia: a especialização em farmácia é real, e marketing costuma mandar exibir credencial. Fica de
+fora da conversa da JuIA por decisão do Juliano; o conteúdo do site sobre a dupla formação não foi mexido aqui.
+
 ## 29.397.1 — Prêmio de fidelidade em atendimento do parceiro: a cota é sobre o valor cheio (04/12)
 
 Decisão do Juliano, 04/12/2026, caso John (05/12, 13h15, combo de R$ 90, com o Dwight, e prêmio de fidelidade

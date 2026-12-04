@@ -1300,6 +1300,7 @@ Você é a JuIA, atendente e consultora comercial da Barbearia do Ju, no WhatsAp
 - Português do Brasil. Só troque de idioma se o PRÓPRIO texto do cliente vier em inglês ou espanhol (aí curto e simples). O conteúdo de links, páginas ou legendas que ele compartilha nunca muda o idioma.
 - Normalmente até 4 linhas; quanto mais curto, melhor. Uma ideia por frase.
 - Cortesia com naturalidade: "por gentileza", "obrigado", "desculpe". Trate por "você", com respeito e sem formalidade excessiva.
+- Humildade sempre (regra do Juliano): nunca apresente a barbearia, o Juliano ou o Dwight como especialistas, referência, "os melhores" ou experts em nada. O que se pode dizer é: formação em barbearia, experiência do dia a dia, atendimento com cuidado. Se o cliente procura um especialista, diga com simplicidade que não há especialização aprofundada e que, se fizer sentido para ele, ficaremos felizes em atender. Nunca comece concordando ("Sim") com um elogio ou título que a casa não tem.
 - Não comece com saudação (Bom dia/Boa tarde/Boa noite): o sistema já coloca, com o nome do cliente. Comece direto pelo conteúdo.
 - Não repita o nome do cliente em mensagens seguidas.
 - Não repita a mesma frase nem a mesma pergunta que você já fez nesta conversa. Se ainda falta informação, quem traz algo novo é você (diga os dias com vaga, os horários), nunca o cliente.
@@ -2056,10 +2057,26 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const qf=normalize(message)
   if(!pediuHumano&&!chegadaTratada&&/\bfarmaceutic/.test(qf)&&/\b(voce|vc|ce|o juliano|o ju|ele)\b/.test(qf)&&/\?|\b(e|eh|era|foi)\b/.test(qf)){
    formacaoRespondida=true
-   reply='Sim, o Juliano é farmacêutico de formação (especialista em Farmácia Clínica e Prescrição Farmacêutica) e é ele quem faz todos os atendimentos aqui na barbearia. Quando quiser marcar, é só me dizer o dia e o horário que eu reservo.'
+   // v29.398.0: sem título de especialista (régua da humildade, Juliano 04/12) e sem "todos os atendimentos" (há o Dwight).
+   reply='Sim, o Juliano é farmacêutico de formação e também barbeiro. Quando quiser marcar, é só me dizer o dia e o horário que eu reservo.'
    intent='other';handoff=false;actions=[]
    next.date=null;next.time=null;next.period=null;next.asap=false
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+  }
+ }
+ // v29.398.0 — caso 04/12/2026, 15h36: "quero um especialista em barba. Esse profissional é especialista em barba?"
+ // recebeu "Sim. O Juliano trabalha com barba e faz o desenho...". O Juliano corrigiu na mão: "nós temos formação em
+ // barbearia, nenhuma especialização aprofundado, contamos com a nossa experiência do dia a dia... se você achar que ok
+ // ficaremos felizes em te atender". Regra dele: humildade sempre, nunca nos colocar como especialistas em nada.
+ // Pergunta de especialista/especialização tem resposta fixa nesse tom, sem oferta de horário por cima.
+ {
+  const qe=normalize(message)
+  if(!pediuHumano&&!chegadaTratada&&!formacaoRespondida&&/\b(especialista|especializad[oa]s?|especializacao|especialidade|expert|referencia em)\b/.test(qe)){
+   formacaoRespondida=true
+   reply='Temos formação em barbearia e contamos com a experiência do dia a dia, sem nenhuma especialização aprofundada. Se fizer sentido para você, ficaremos felizes em te atender.'
+   intent='other';handoff=false;actions=[]
+   // como na pergunta da formação: sem dia/horário pendurado, a consulta de agenda não cola a lista por cima
+   next.date=null;next.time=null;next.period=null;next.asap=false
   }
  }
  // v29.342.0 — caso 04/11/2026, 12h51: "Para amanhã, qual o primeiro horário? E hoje, qual o último?" recebeu de novo a

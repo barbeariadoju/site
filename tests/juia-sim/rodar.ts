@@ -2395,5 +2395,16 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r2 = await turno({ msg: 'Prefiro com você, tem mais cedo?', state: {}, history: [{ role: 'assistant', content: aviso }], ai: { intent: 'reschedule', reply: 'Claro! Tenho 15:00 ou 15:40, qual prefere?', updates: {} }, contexto: ctxCliente('Fulano Teste') })
   checar('175b "prefiro com você" não vira silêncio', r2.reply !== '', r2.reply)
 }
+// 176. v29.398.0 — humildade (Juliano, 04/12/2026): "procurei vocês pois quero um especialista em barba. Esse
+//      profissional é especialista em barba?" recebeu "Sim...". Nunca nos colocar como especialistas.
+{
+  const r = await turno({ msg: 'Uma dúvida, procurei vocês pois quero um especialista em barba. Esse profissional é especialista em barba?',
+    state: { services: ['Barba na navalha com toalha quente'], date: hoje }, history: [{ role: 'assistant', content: 'Seu horário de hoje às 17:15 está confirmado.' }],
+    ai: { intent: 'other', reply: 'Sim. O Juliano trabalha com barba e faz o desenho e o acabamento de acordo com o formato do rosto.', updates: {} },
+    contexto: ctxCliente('Fulano Teste'), vagas: { [hoje]: ['10:30', '15:15'] } })
+  checar('176a especialista = resposta humilde, sem "Sim" e sem lista', /formação em barbearia/i.test(r.reply) && /sem nenhuma especialização/i.test(r.reply) && !/^sim/i.test(r.reply) && !/10:30|15:15/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'vc era farmaceutico?', state: {}, history: [], ai: { intent: 'other', reply: 'Sim.', updates: {} }, contexto: ctxCliente('Fulano Teste') })
+  checar('176b formação do Juliano sem título de especialista', /farmac[eê]utico/i.test(r2.reply) && !/especialista|todos os atendimentos/i.test(r2.reply), r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
