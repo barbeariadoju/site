@@ -7166,7 +7166,8 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
   // "fechado, me manda o pix" nem "certo, e amanhã?".
   const ackCurto=/^(muito |ok |beleza |show |top |ta |entao |bom |boa )?(maravilha|perfeito|otimo|show|top|beleza|blz|combinado|fechado|certo|certinho|joia|ok|okay|tranquilo|de boa|isso|ta bom|tudo certo|ate|ate (la|ja|amanha|hoje|mais tarde|logo mais|daqui a pouco))[!. ]*$/.test(q)
   const despedidaPura=q.length<=60&&!pedidoNaFala&&(ackCurto||/^(muito |ok |beleza |show |top )?(obrigad|valeu|brigad|grat[oa]|vou deixar|nao,? obrigad|bom trabalho|otimo dia|otima tarde|boa semana|bom (fds|final de semana|descanso)|um abraco|abraco|abracos|ate (mais|logo|breve|a proxima)|tchau|tmj|fique com deus|deus abencoe|excelente (dia|fds|final de semana))/.test(q))
-  const jaFechou=/agradec|obrigad|otimo dia|bom descanso|abraco|ate (mais|logo|breve|la|ja|amanha|daqui a pouco)|desejo|te esperamos|pode vir tranquilo|sera um prazer|prazer em atend/.test(lastAssistant)
+  // v29.396.0: "ok"/"tranquilo" ao aviso do barbeiro parceiro também é silêncio (só quem prefere o Juliano pede algo).
+  const jaFechou=/agradec|obrigad|otimo dia|bom descanso|abraco|ate (mais|logo|breve|la|ja|amanha|daqui a pouco)|desejo|te esperamos|pode vir tranquilo|sera um prazer|prazer em atend|quem vai te atender e ele/.test(lastAssistant)
   if(despedidaPura&&jaFechou&&!isQuestion&&intent!=='book'&&intent!=='cancel'&&intent!=='reschedule'){reply='';actions=[];handoff=false;intent='other'}
  }
  // v29.62.0 — aviso da regra das famílias (só quando o código tirou algo da lista). Cede a

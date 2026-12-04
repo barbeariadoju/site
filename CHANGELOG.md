@@ -1,3 +1,28 @@
+## 29.396.0 — Aviso único do barbeiro parceiro para quem já é cliente (04/12)
+
+Pedido do Juliano, 04/12/2026: o cliente de casa que marca no fim da tarde ou no sábado à tarde não pode chegar
+esperando o Juliano e encontrar outro barbeiro ("que os clientes não se sentissem enganados ao chegar aqui"). Ao mesmo
+tempo, a mensagem tinha que passar que o Dwight é de confiança. Uma vez só, e só para quem já é cliente.
+
+- `aviso-parceiro` (function nova) + cron `bdj-aviso-parceiro` a cada 15 min, fora do silêncio da JuIA (8h–20h).
+  Texto em `_shared/aviso-parceiro.ts` (teste `tests/unit/aviso-parceiro.spec.js`): em primeira pessoa do Juliano,
+  com o dia e a hora do horário, "de minha total confiança, um excelente profissional", e a saída "se preferir ser
+  atendido por mim, é só responder aqui que eu encontro um horário mais cedo". Sem emoji e sem comparar os dois.
+- Quem recebe (`partner_notice_candidates`): horário futuro (até 60 dias, com pelo menos 20 min de folga) com um
+  profissional que não é o dono, de quem já foi atendido antes por outro profissional ou tem `prior_visits`.
+- Uma vez por telefone, para sempre: registro em `partner_notices` (tabela nova, com GRANT) e também qualquer mensagem
+  do robô que já tenha citado o nome do parceiro. Por isso o Marcelo, que a JuIA avisou ao reservar, fica de fora.
+  Também ficam de fora o cliente de primeira vez (pedido dele), quem já foi atendido pelo próprio Dwight, os cadastros
+  arquivados e quem está em "nunca contatar".
+- O envio respeita o ritmo baixo: 4 por rodada, com "digitando…". Se houve conversa nos últimos 10 min, o aviso
+  espera a rodada seguinte. Depois do envio chega um push para o Juliano.
+- JuIA: um "ok"/"tranquilo" depois do aviso é silêncio, como já acontece depois de uma despedida. "Prefiro com você"
+  segue para a regra Equipe, que oferece um horário antes das 16h30. Simulador: cenários 175a/175b.
+- Primeira leva (teste a seco conferido): Flavio e Julião (hoje), Davi (09/12) e Carlos (17/12).
+- Não entra no aviso o horário exato do sábado. A escala divide o sábado às 15h, mas o Juliano falou "a partir do
+  meio-dia". O texto diz "fim da tarde e aos sábados" e o critério é a reserva estar no nome do Dwight, para nunca
+  avisar alguém que na verdade vai ser atendido pelo Juliano.
+
 ## 29.395.0 — Dwight, barbeiro parceiro: quem atendeu, 50% do valor cheio e agenda até 20h (04/12)
 
 Pedido do Juliano, 04/12/2026: o Dwight (amigo, barbeiro) começou em 03/12. Ele trabalha das 16h30 às 20h de terça a

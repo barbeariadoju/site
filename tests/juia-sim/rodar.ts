@@ -2386,5 +2386,14 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r = await turno({ msg: 'Nossa, precisava hj, esqueci de marcar horario, agradeço a lista', state: st, history: [{ role: 'assistant', content: fala }], ai: { intent: 'join_waitlist', reply: 'Ok', updates: {} }, contexto: ctxCliente('Vinicius'), vagas: { [dia1]: ['12:20', '13:30'] } })
   checar('174 "agradeço a lista" confirma a espera sem repetir o bloco', /lista de espera de hoje/.test(r.reply) && !/agenda já está cheia|obrigado por avisar/i.test(r.reply) && !r.saidas.some((s: any) => s.url.includes('join-waitlist')), r.reply)
 }
+// 175. v29.396.0 — aviso único do barbeiro parceiro: "Tranquilo" depois do aviso é silêncio; quem prefere o
+//      Juliano segue para o modelo (regra Equipe), sem ser engolido.
+{
+  const aviso = 'Olá, Fulano, tudo bem? Aqui é o Juliano, da Barbearia do Ju. Quero te avisar com antecedência: agora a barbearia conta com o Dwight, barbeiro parceiro que atende no fim da tarde e aos sábados. No seu horário de quarta, 09/12, às 17h, quem vai te atender é ele.\n\nO Dwight é de minha total confiança, um excelente profissional, e trabalha com o mesmo cuidado de sempre. Se preferir ser atendido por mim, é só responder aqui que eu encontro um horário mais cedo para você.'
+  const r = await turno({ msg: 'Tranquilo', state: {}, history: [{ role: 'assistant', content: aviso }], ai: { intent: 'other', reply: 'Combinado! Qualquer coisa estou por aqui.', updates: {} }, contexto: ctxCliente('Fulano Teste') })
+  checar('175a "Tranquilo" ao aviso do parceiro = silêncio', r.reply === '', r.reply)
+  const r2 = await turno({ msg: 'Prefiro com você, tem mais cedo?', state: {}, history: [{ role: 'assistant', content: aviso }], ai: { intent: 'reschedule', reply: 'Claro! Tenho 15:00 ou 15:40, qual prefere?', updates: {} }, contexto: ctxCliente('Fulano Teste') })
+  checar('175b "prefiro com você" não vira silêncio', r2.reply !== '', r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
