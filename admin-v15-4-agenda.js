@@ -7,12 +7,12 @@
   // Bloqueios do mês inteiro (pedido do Juliano: ver de relance no calendário quais dias
   // estão fechados/bloqueados sem precisar clicar em cada um). Separado de loadBlocks()
   // (que só busca o dia selecionado, pro painel de baixo) porque aqui precisa do mês todo.
-  async function loadMonthBlocks(){const y=calendarMonth.getFullYear(),m=calendarMonth.getMonth(),first=isoLocal(new Date(y,m,1)),last=isoLocal(new Date(y,m+1,0));const {data}=await sb.from('schedule_blocks').select('block_date,all_day').gte('block_date',first).lte('block_date',last);monthBlocks=data||[]}
+  async function loadMonthBlocks(){if(!window.__bdjDiasExtras){window.__bdjDiasExtras=new Set();try{const {data:dx}=await sb.rpc('dias_abertos_extra');(dx||[]).forEach(x=>window.__bdjDiasExtras.add(String(x.dia).slice(0,10)))}catch(e){}}const y=calendarMonth.getFullYear(),m=calendarMonth.getMonth(),first=isoLocal(new Date(y,m,1)),last=isoLocal(new Date(y,m+1,0));const {data}=await sb.from('schedule_blocks').select('block_date,all_day').gte('block_date',first).lte('block_date',last);monthBlocks=data||[]}
   async function refreshCalendar(){await loadMonthBlocks();renderCalendar()}
   function renderCalendar(){setText('calendar-title',calendarMonth.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase()));const grid=$('calendar-grid'),y=calendarMonth.getFullYear(),m=calendarMonth.getMonth(),first=new Date(y,m,1),last=new Date(y,m+1,0),start=(first.getDay()+6)%7;let html=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=>`<span class="calendar-weekday">${d}</span>`).join('');for(let i=0;i<start;i++)html+='<span class="calendar-day is-empty"></span>';for(let d=1;d<=last.getDate();d++){const dt=new Date(y,m,d),ds=isoLocal(dt),count=allBookings.filter(x=>x.booking_date===ds&&x.status!=='cancelled'&&x.status!=='no_show').length;
    // Dia fechado (não atende): domingo/segunda, igual o resto do sistema (agenda pública,
    // JuIA, admin_create_booking) já trata como fixo, sem tabela de horário de funcionamento.
-   const closed=dt.getDay()===0||dt.getDay()===1;
+   const closed=(dt.getDay()===0||dt.getDay()===1)&&!(window.__bdjDiasExtras||new Set()).has(ds); // v29.403.0: dia aberto fora da escala
    const dayBlocks=(monthBlocks||[]).filter(b=>b.block_date===ds);
    const fullyBlocked=dayBlocks.some(b=>b.all_day);
    const partiallyBlocked=!fullyBlocked&&dayBlocks.length>0;

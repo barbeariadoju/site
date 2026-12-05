@@ -1,4 +1,4 @@
-import { money, fmtDuration, addMinutes, addDaysISO, isOpenDay, closingMinutes, prettyDate, nextOpenDay } from './assets/js/booking-format.js?v=28.16.2';
+import { money, fmtDuration, addMinutes, addDaysISO, isOpenDay, closingMinutes, prettyDate, nextOpenDay, setDiasExtras } from './assets/js/booking-format.js?v=29.403.0';
 import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules.js?v=29.324.0';
 
 (() => {
@@ -191,7 +191,10 @@ import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules
   const lotacao=new Map();
   function marcarLotados(){const dur=total().duration;document.querySelectorAll("#agenda-day-strip [data-day]").forEach(async ch=>{const k=ch.dataset.day+"|"+dur;if(!lotacao.has(k))lotacao.set(k,fetchAvailableSlots(ch.dataset.day).then(r=>Array.isArray(r)?r.length:(r&&r.slots?r.slots.length:1)).catch(()=>1));const n=await lotacao.get(k);if(n===0){ch.classList.add("is-full");ch.setAttribute("aria-label",ch.getAttribute("aria-label")+" — lotado");if(!ch.querySelector("em"))ch.insertAdjacentHTML("beforeend","<em>lotado</em>")}})}
   function renderDayStrip(){const box=$("agenda-day-strip");if(!box)return;const sel=$("agenda-date").value;const dias=[];let d=firstEligibleDate();for(let i=0;dias.length<7&&i<30;i++){if(isOpenDay(d))dias.push(d);d=addDaysISO(d,1)}box.innerHTML=dias.map(x=>{const dt=new Date(x+"T12:00:00");const sem=dt.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","");return `<button type="button" class="day-chip${x===sel?" is-selected":""}" data-day="${x}" aria-pressed="${x===sel}" aria-label="${dt.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}"><small>${sem}</small><strong>${dt.getDate()}</strong></button>`}).join("");marcarLotados()}
+  // v29.403.0: dia aberto fora da escala (ex.: segunda com o Dwight) vem do banco antes do 1º desenho.
+  const extrasPronto=sb?sb.rpc('dias_abertos_extra').then(({data})=>setDiasExtras(data)).catch(()=>{}):Promise.resolve();
   async function loadSlots(options={}){
+    await extrasPronto;
     renderDayStrip();
     const requestId=++slotsRequestId;
     selectedTime='';let date=$('agenda-date').value,box=$('agenda-slots');box.innerHTML='<div class="booking-slots-loading">Consultando os melhores horários…</div>';

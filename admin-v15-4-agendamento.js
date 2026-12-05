@@ -92,13 +92,14 @@
     const head=`<div class="booking-date-cal-head"><button type="button" data-cal-nav="-1" aria-label="Mês anterior">‹</button><strong>${titulo}</strong><button type="button" data-cal-nav="1" aria-label="Próximo mês">›</button></div>`
     cal.innerHTML=head+'<p class="field-help">Carregando bloqueios…</p>'
     const blocks=await blocksOfMonth(y,m)
+    if(!window.__bdjDiasExtras){window.__bdjDiasExtras=new Set();try{const {data:dx}=await sb.rpc('dias_abertos_extra');(dx||[]).forEach(x=>window.__bdjDiasExtras.add(String(x.dia).slice(0,10)))}catch(e){}}
     if(cal.hidden||dateCalMonth.getFullYear()!==y||dateCalMonth.getMonth()!==m)return
     const sel=$('booking-date').value,hoje=isoLocal(new Date()),first=new Date(y,m,1),last=new Date(y,m+1,0),start=(first.getDay()+6)%7
     const ico=(cls,nome)=>`<i class="day-flag ${cls}" aria-hidden="true">${BDJ_SHELL.icone(nome)}</i>`
     let html=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=>`<span class="calendar-weekday">${d}</span>`).join('')
     for(let i=0;i<start;i++)html+='<span class="calendar-day is-empty"></span>'
     for(let d=1;d<=last.getDate();d++){
-      const dt=new Date(y,m,d),ds=isoLocal(dt),closed=dt.getDay()===0||dt.getDay()===1
+      const dt=new Date(y,m,d),ds=isoLocal(dt),closed=(dt.getDay()===0||dt.getDay()===1)&&!(window.__bdjDiasExtras||new Set()).has(ds) // v29.403.0
       const dia=blocks.filter(b=>b.block_date===ds),full=dia.find(b=>b.all_day),partial=!full&&dia.length>0
       const estado=closed?'não atende':full?`bloqueado: ${motivoBloqueio(full)}`:partial?`bloqueio ${dia.map(faixaHoras).join(', ')}`:''
       const flag=closed?ico('day-flag-closed','fechado'):full?ico('day-flag-locked','cadeado'):partial?ico('day-flag-partial','espera'):''

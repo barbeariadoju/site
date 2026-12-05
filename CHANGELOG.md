@@ -1,3 +1,26 @@
+## 29.403.0 — Dia aberto fora da escala: segunda 07/12 e feriado de 08/12 com o Dwight (05/12)
+
+**O que mudou**
+- Tabela nova `dias_extras` (dia, profissional, fechamento): abre um domingo/segunda ou muda o fechamento de um dia
+  avulso. `dia_atende()` substituiu o `extract(dow) in (0,1)` fixo nas 13 funções que o usavam (slots, reserva do site,
+  remarcações, admin, câmera, expediente, senha digital). `closing_rule` e `professional_for_slot` leem a tabela
+  (a `closing_rule` deixou de ser IMMUTABLE). RPC pública `dias_abertos_extra()` alimenta site, reagendar, painel e JuIA.
+- Cadastrados: segunda 07/12, das 8h30 até terminar às 20h, e terça 08/12 (feriado da padroeira), das 8h30 até terminar
+  às 17h, os dois com o Dwight o dia inteiro.
+- Site (`booking-format.js` `setDiasExtras`, `agenda-v15.js`), `reagendar-v26-5.js`, calendários do painel e JuIA
+  (frases de "não abrimos", prompt com os dias abertos, "hoje" na segunda) passam a enxergar o dia extra.
+- Corte do Rafael (11 94237-3819) marcado para segunda 07/12 às 19h, com o Dwight.
+
+**Por quê**
+- Pedido do Juliano (05/12): "libera agendamento pro Dwight na próxima segunda, terça também... porque é feriado na
+  nossa cidade". Segunda fechada estava escrita no código em ~15 lugares, sem tabela; não havia como abrir um dia só.
+
+**Decidido contra o óbvio**
+- Não mexi em `professional_schedules` (escala semanal): abrir toda segunda não foi pedido. A exceção é por data e some
+  sozinha depois do dia. A segunda 14/12 continua fechada (conferido no banco).
+- Sem bloqueio a remover: 07/12 e 08/12 não tinham bloqueio nem reserva.
+- O feriado de 08/12 já estava em `holidays`, mas essa tabela só cala o marketing (`juia_quiet_now`); não fecha a agenda.
+
 ## 29.402.0 — Aviso do parceiro só promete "horário mais cedo" quando o Juliano tem vaga (05/12)
 
 **O que mudou**

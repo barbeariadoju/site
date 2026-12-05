@@ -1,4 +1,4 @@
-import { money, parseDuration } from './assets/js/booking-format.js?v=28.16.2';
+import { money, parseDuration } from './assets/js/booking-format.js?v=29.403.0';
 import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules.js?v=29.324.0';
 
 (() => {

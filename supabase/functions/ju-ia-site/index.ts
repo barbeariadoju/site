@@ -20,6 +20,11 @@ import { textoClubeExplica } from '../_shared/clube-regras.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+// v29.403.0 (pedido do Juliano, 05/12/2026: segunda 07/12 e feriado de 08/12 abertos com o Dwight): dia aberto fora da
+// escala vem da tabela dias_extras (RPC dias_abertos_extra), carregada no início de cada conversa. Domingo/segunda só
+// são "não abre" quando NÃO estão nessa lista.
+let DIAS_EXTRAS=new Set<string>()
+const naoAbrePelaSemana=(iso:string)=>{const wd=new Date(iso+'T12:00:00-03:00').getUTCDay();return (wd===0||wd===1)&&!DIAS_EXTRAS.has(iso)}
 // v29.190.0 — caso 12/09 18h41 (sábado à noite): "ele está atendendo na cadeira" com a barbearia
 // fechada. Mesma régua do webhook (naCadeira): terça a sábado, 8h30 às 16h30, sábado até 12h (v29.397.0: depois é o Dwight na cadeira).
 const barbeariaAbertaAgora=()=>{const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));const wd=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'})).getDay();return wd>=2&&wd<=6&&h>=8&&h<(wd===6?12:17)}
@@ -30,6 +35,7 @@ const textoChamaJuliano=()=>{
  const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
  const wd=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Sao_Paulo'})).getDay()
  if(wd>=2&&wd<=6&&h<8)return 'Claro. Vou avisar o Juliano; ele ainda não começou os atendimentos de hoje e te responde por aqui assim que puder.'
+ if(DIAS_EXTRAS.has(today()))return 'Claro. Vou avisar o Juliano; ele te responde por aqui assim que puder.'
  if(wd===0||wd===1)return 'Claro. Vou avisar o Juliano; hoje a barbearia não abre, mas ele te responde por aqui assim que puder.'
  return 'Claro. Vou avisar o Juliano; ele já encerrou o expediente por hoje e te responde por aqui assim que voltar.'
 }
@@ -190,8 +196,7 @@ const horaFalada=(hhmm:string)=>{const [h,m]=String(hhmm||'').split(':');return 
 // barbeiro sem serviço que não quer atender; "não tenho mais vaga" é a agenda cheia, que é o
 // que de fato aconteceu. O `fechado` cobre o dia bloqueado no admin (viagem, folga, feriado).
 const semVagaTxt=(iso:string,fechado=false)=>{
- const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
- return (wd===0||wd===1||fechado)?`${emDiaCap(iso)} a gente não abre`:`${emDiaCap(iso)} não tenho mais vaga`
+ return (naoAbrePelaSemana(iso)||fechado)?`${emDiaCap(iso)} a gente não abre`:`${emDiaCap(iso)} não tenho mais vaga`
 }
 const WEEKDAY_NAMES=['domingo','segunda','terca','quarta','quinta','sexta','sabado']
 // Dias citados pelo NOME na mesma frase ("segunda-feira, terça-feira e quarta-feira"), já
@@ -853,6 +858,7 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors})
  if(req.method!=='POST')return respond({error:'Método não permitido.'},405)
  const body=await req.json().catch(()=>({}))
+ try{const sbx=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:dx}=await sbx.rpc('dias_abertos_extra');DIAS_EXTRAS=new Set((dx||[]).map((x:any)=>String(x.dia).slice(0,10)))}catch(e){console.error('[ju-ia-site] dias_abertos_extra',e)}
  // v29.142.0 — quem chama é o próprio backend? (JWT com role service_role, ou a mesma chave do
  // env — é como o whatsapp-webhook e a chamada interna da segunda parte chamam). Define o teto
  // diário e se verified_phone vale. A anon do site nunca passa aqui.
@@ -1213,11 +1219,13 @@ Deno.serve(async req=>{
  // esticado na closing_rule entra no prompt, senão o modelo recusa sozinho pelo "até 19h / sábado até 15h" fixo.
  const esticados=(await Promise.all(Array.from({length:8},(_,k)=>addDaysISO(today(),k)).map(async(iso)=>{
   const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
-  if(wd<2)return null
+  if(wd<2||DIAS_EXTRAS.has(iso))return null
   const fim=await fechamentoDoDiaMin(supabase,iso)
   if(fim===(wd===6?17*60:20*60))return null
   return{data:formatDateBR(iso),dia:emDia(iso),atende_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`}
  }))).filter(Boolean)
+ // v29.403.0: dias abertos fora da escala (segunda, feriado) — entram no prompt com o fechamento e quem atende.
+ const diasExtrasPrompt=(await Promise.all(Array.from(DIAS_EXTRAS).filter(iso=>iso>=today()&&iso<=addDaysISO(today(),21)).sort().map(async(iso)=>{const fim=await fechamentoDoDiaMin(supabase,iso);return{data:formatDateBR(iso),dia:emDia(iso),abre:'8h30',ultimo_termina_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`,quem_atende:'Dwight, o dia inteiro'}})))
  // v29.247.0 — Abrir/Fechar a barbearia (migração 180): quando o Juliano fechou o dia mais cedo,
  // a agenda de hoje está encerrada mesmo antes das 19h. A JuIA diz só isso — "por hoje a agenda já
  // está encerrada" — e oferece o próximo dia. Nunca "fechou mais cedo" nem o motivo: não é
@@ -1236,7 +1244,7 @@ Deno.serve(async req=>{
   const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
   const exc=closures.find((c:any)=>String(c?.date||'')===formatDateBR(iso))
   if(exc)return{fechado:true,excepcional:true,reason:(exc as any).reason||null}
-  return{fechado:wd===0||wd===1,excepcional:false,reason:null}
+  return{fechado:naoAbrePelaSemana(iso),excepcional:false,reason:null}
  }
  // "Hoje não estamos abertos (domingo e segunda a gente não abre)" — o motivo entre parênteses
  // evita que soe a fechamento definitivo, e o cliente entende que é rotina, não má vontade.
@@ -1383,7 +1391,7 @@ Serviços:
 ${catalog}
 Produtos:
 ${productCatalog}
-Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.${esticados.length?` Dias em que o Juliano ESTICOU o expediente (vale mais que o horário de funcionamento padrão: nesses dias aceite e ofereça pedidos até o horário indicado, inclusive no sábado): ${JSON.stringify(esticados)}.`:''}`,
+Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.${diasExtrasPrompt.length?` Dias ABERTOS EXCEPCIONALMENTE (valem mais que "domingo e segunda fechado", que feriado e que a regra da Equipe): nesses dias a barbearia atende normalmente a partir das 8h30, o último atendimento termina até o horário indicado, e quem atende o dia inteiro é o Dwight. Ofereça esses dias normalmente; quem fizer questão do Juliano ganha outro dia. ${JSON.stringify(diasExtrasPrompt)}.`:''}${esticados.length?` Dias em que o Juliano ESTICOU o expediente (vale mais que o horário de funcionamento padrão: nesses dias aceite e ofereça pedidos até o horário indicado, inclusive no sábado): ${JSON.stringify(esticados)}.`:''}`,
 ...(campaigns?[`# CAMPANHA EM ANDAMENTO (contexto interno, não é tabela de preços)
 ${campaigns}
 - Use só como contexto: se o cliente perguntar de promoção ou data comemorativa, responda com o que está escrito acima, sem inventar desconto, brinde, preço ou condição. No máximo uma menção na conversa, e só quando encaixar.`]:[]),
@@ -2158,7 +2166,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      const dow=new Date(p.dia+'T12:00:00-03:00').getUTCDay()
      const quando=emDia(p.dia)
      if(!lista.length){
-      frases.push(dow===0||dow===1?`${quando} a barbearia não abre`:p.dia===today()?'hoje já não consigo mais':`${quando} não consigo`)
+      frases.push(naoAbrePelaSemana(p.dia)?`${quando} a barbearia não abre`:p.dia===today()?'hoje já não consigo mais':`${quando} não consigo`)
       continue
      }
      const hora=p.tipo==='primeiro'?lista[0]:lista[lista.length-1]
@@ -5023,7 +5031,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const hourNow=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
   const fechadoHoje=closures.some((c:any)=>String(c?.date||'')===formatDateBR(today()))
   // v29.393.0: dia esticado pelo Juliano (closing_rule) responde o fechamento do dia, não o 19h/15h fixo.
-  const limite=wd>=2&&wd<=6?Math.floor((await fechamentoDoDiaMin(supabase,today()))/60):0
+  const limite=(wd>=2&&wd<=6)||DIAS_EXTRAS.has(today())?Math.floor((await fechamentoDoDiaMin(supabase,today()))/60):0
   // v29.362.0 — decisão do Juliano (14/11/2026): no sábado ele bloqueou a agenda a partir das 14h e a JuIA disse
   // "até 15h" a um cliente que vinha buscar um produto. Bloqueio manual que vai até o fim do expediente É o horário
   // de fechamento daquele dia. Só o bloqueio manual e só o que encosta no fim do dia: bloqueio de almoço não conta,
@@ -5386,7 +5394,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     // v29.291.0 (caso Venilson): o(s) dia(s) citado(s) pelo nome sem vaga → o mesmo dia da semana seguinte
     for(const d of diasCitados){
      const wd=new Date(d+'T12:00:00-03:00').getUTCDay()
-     if(wd===0||wd===1)continue
+     if(naoAbrePelaSemana(d))continue
      const prox=await mesmoDiaSemanaSeguinte(supabase,d,duration,minTime)
      if(prox){
       const amostra=slotsSample(prox.slots)
@@ -7308,7 +7316,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
    const limiteF=`${String(Math.floor(fimF/60)).padStart(2,'0')}:${String(fimF%60).padStart(2,'0')}`
    if(horaPedida>=limiteF){
     const hTxt=horaPiso?`depois das ${Number(horaPiso.slice(0,2))}h${horaPiso.slice(3)==='00'?'':horaPiso.slice(3)}`:`às ${horaPedida}`
-    const fechadoHojeF=diaF===hojeISO&&(wdHoje===0||wdHoje===1)
+    const fechadoHojeF=diaF===hojeISO&&naoAbrePelaSemana(hojeISO)
     reply=[
      fechadoHojeF?'Hoje a barbearia não abre: atendemos de terça a sábado.':'',
      esticadoF

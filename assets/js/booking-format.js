@@ -39,9 +39,12 @@ export const addDaysISO = (iso, days) => {
 export const dayOfWeek = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
 // Barbearia atende terça(2) a sábado(6); domingo(0) e segunda(1) fechado.
+// v29.403.0: dia aberto fora da escala (tabela dias_extras, RPC dias_abertos_extra) entra por setDiasExtras.
+export const diasExtras = new Set();
+export const setDiasExtras = (lista) => { (lista || []).forEach((x) => diasExtras.add(String(x?.dia || x).slice(0, 10))); };
 export const isOpenDay = (iso) => {
   const d = dayOfWeek(iso);
-  return d >= 2 && d <= 6;
+  return (d >= 2 && d <= 6) || diasExtras.has(iso);
 };
 
 // Sábado fecha às 15h, demais dias às 19h.

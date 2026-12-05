@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   money, parseDuration, fmtDuration, addMinutes, addDaysISO,
-  dayOfWeek, isOpenDay, closingMinutes, prettyDate, nextOpenDay,
+  dayOfWeek, isOpenDay, closingMinutes, prettyDate, nextOpenDay, setDiasExtras,
 } from '../../assets/js/booking-format.js';
 
 describe('money', () => {
@@ -69,6 +69,13 @@ describe('dayOfWeek / isOpenDay / closingMinutes', () => {
     expect(isOpenDay('2026-08-01')).toBe(true);  // sabado
     expect(isOpenDay('2026-08-02')).toBe(false); // domingo
     expect(isOpenDay('2026-08-03')).toBe(false); // segunda
+  });
+
+  it('segunda aberta fora da escala (dias_extras) conta como dia aberto so naquela data', () => {
+    setDiasExtras([{ dia: '2026-12-07' }]);
+    expect(isOpenDay('2026-12-07')).toBe(true);  // segunda com o Dwight
+    expect(isOpenDay('2026-12-14')).toBe(false); // a segunda seguinte continua fechada
+    expect(nextOpenDay('2026-12-05')).toBe('2026-12-07');
   });
 
   it('sabado fecha as 15h, resto da semana as 19h', () => {
