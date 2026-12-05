@@ -10,8 +10,25 @@
       <label>Senha<input id="pc-senha" type="password" autocomplete="current-password" required></label>
       <button class="btn primary" type="submit">Entrar</button>
     </form>
-    <button id="pc-esqueci" class="btn ghost" type="button">Esqueci a senha</button>
+    <button id="pc-esqueci" class="btn ghost" type="button">Primeiro acesso ou esqueci a senha</button>
     <p id="pc-login-msg" class="parceiro-msg" role="status"></p>
+  </section>
+
+  <section id="pc-primeiro" class="parceiro-card" hidden>
+    <h2>Criar ou trocar a senha</h2>
+    <form id="pc-cod-form">
+      <p>Digite seu e-mail. Um código de 6 números chega no seu WhatsApp.</p>
+      <label>E-mail<input id="pc-cod-email" type="email" autocomplete="username" required></label>
+      <button class="btn primary" type="submit">Receber o código</button>
+    </form>
+    <form id="pc-def-form" hidden>
+      <label>Código do WhatsApp<input id="pc-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+      <label>Nova senha<input id="pc-def-senha1" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a senha<input id="pc-def-senha2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary" type="submit">Salvar senha e entrar</button>
+    </form>
+    <button id="pc-voltar-login" class="btn ghost" type="button">Voltar para Entrar</button>
+    <p id="pc-primeiro-msg" class="parceiro-msg" role="status"></p>
   </section>
 
   <section id="pc-nova-senha" class="parceiro-card" hidden>
@@ -47,4 +64,4 @@
   <div class="admin-modal-actions"><button class="btn ghost" type="button" data-pc-fechar>Voltar</button><button id="pc-confirmar" class="btn primary" type="button">Concluir</button></div>
 </section></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP" crossorigin="anonymous"></script><script src="agenda-config-v6.js?v=29.249.0"></script><script src="admin-parceiro.js?v=29.400.0"></script></body></html>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP" crossorigin="anonymous"></script><script src="agenda-config-v6.js?v=29.249.0"></script><script src="admin-parceiro.js?v=29.401.0"></script></body></html>

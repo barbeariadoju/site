@@ -1515,10 +1515,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  let diaDoClienteTrocado=false
  {
   let diaNoTexto=diaPedidoNaMensagem(message)
+  // v29.401.0 (caso Ricardo, ver abaixo): quantas datas com dia e mês a mensagem escreve.
+  const qData=normalize(message)
+  const datasEscritas=(qData.match(/(?:^|[^\d:])\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?(?![\d:])/g)||[]).length+(qData.match(/\b\d{1,2}\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g)||[]).length
   // v29.300.0 — caso Alexandre (22/10/2026, quinta): a JuIA oferece "quinta (29/10)" e ele responde "Quinta
   // tá bom". Lido sozinho, "quinta" numa quinta é HOJE. O dia da semana que a última fala da JuIA ofereceu
-  // com data vale por essa data.
-  if(diaNoTexto){
+  // com data vale por essa data. v29.401.0: só quando a mensagem não escreve a data ("sexta-feira, dia 18/12"
+  // não vira a sexta 11/12 que tinha sido oferecida).
+  if(diaNoTexto&&!datasEscritas){
    const ultimaFala=normalize(String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||''))
    const nomeDia=WEEKDAY_NAMES[new Date(diaNoTexto+'T12:00:00-03:00').getUTCDay()]
    const oferta=weekdayDatesMentioned(normalize(message),today()).length===1?ultimaFala.match(new RegExp(`\\b${nomeDia}(?:-feira)?\\s*\\((\\d{2})\\/(\\d{2})\\)`)):null
@@ -1529,6 +1533,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    }
   }
   const doModelo=String(ai.updates?.date||'').slice(0,10)
+  // v29.401.0 — caso Ricardo (05/12/2026, 07h49): depois de "sexta 11/12 às 14h não cabe", ele escreveu "E para
+  // sexta-feira, dia 18/12, às 13h?" e ouviu "Na sexta (11/12) às 13:00 já está ocupado". O modelo não devolveu
+  // data e a do estado (11/12) ficou. UMA data escrita com dia e mês (18/12, 18 de dezembro) é pedido novo e vence
+  // a data guardada, mesmo sem o modelo dizer nada. Duas datas na frase ("de 11/12 pra 18/12") ficam com o modelo.
+  if(diaNoTexto&&diaNoTexto>=today()&&!doModelo&&datasEscritas===1&&state?.date&&state.date!==diaNoTexto&&!['cancel','reschedule'].includes(String(ai.intent||''))){
+   console.log('[ju-ia-site] data escrita vence a guardada',JSON.stringify({cliente:diaNoTexto,guardada:state.date}))
+   next.date=diaNoTexto
+   diaDoClienteTrocado=true
+  }
   if(diaNoTexto&&diaNoTexto>=today()&&doModelo&&doModelo!==diaNoTexto&&ai.intent!=='cancel'){
    console.log('[ju-ia-site] dia do cliente vence o do modelo',JSON.stringify({cliente:diaNoTexto,modelo:doModelo}))
    next.date=diaNoTexto
@@ -1673,6 +1686,38 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  let chosen=next.services.map((n:string)=>findService(n)).filter(Boolean)
  let reply=String(ai.reply||'Como posso ajudar?'),actions:any[]=[],intent=String(ai.intent||'other'),handoff=Boolean(ai.handoff)
  if(diaDoClienteTrocado&&intent==='book')intent='availability'
+ // v29.401.0 — caso Arthur (04/12/2026, 17h08): no meio do agendamento NOVO (quarta 16/12, Corte + Barba Express, horários
+ // na tela) ele escreveu "Quero na navalha com toalha quente" e ouviu "Não encontrei nenhum agendamento futuro nesse
+ // número para trocar o serviço" — o modelo marcou change_service e não havia reserva. Sem reserva futura e com
+ // agendamento em andamento, trocar o serviço é trocar o que está sendo marcado: segue a consulta de agenda (a troca
+ // dentro da família já foi feita no merge de serviços acima).
+ if(intent==='change_service'&&!upcomingBookings.length&&(state?.date||(Array.isArray(state?.services)&&state.services.length)))intent='availability'
+ // v29.401.0 — caso Alessandra (05/12/2026, 08h01): três cortes (Davi, Lucas e Marcelo) num agendamento só, remarcado
+ // para 08:30. Logo depois do "Prontinho! Mudei seu agendamento…" ela perguntou "Para os três mesmo? Davi, Lucas e
+ // Marcelo?" e ouviu "Vamos remarcar seu agendamento… Para qual dia e horário você quer mudar?" — o Juliano entrou
+ // pedindo desculpa. Pergunta sobre a remarcação que ACABOU de sair, sem dia nem hora novos, é dúvida: confirma o que
+ // mudou, com os serviços, e não abre outra remarcação.
+ {
+  const ultimaFalaRem=String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||'')
+  // o histórico guarda a fala já humanizada ("para quarta (09/12) às 08:30", "para amanhã às 10:00")
+  const feita=ultimaFalaRem.match(/^Prontinho! Mudei seu agendamento de .+? para (.+?) às (\d{2}:\d{2})/)
+  const qRem=normalize(message)
+  if(feita&&['reschedule','change_service','other','faq'].includes(intent)&&!extractRequestedTime(message)&&!diaPedidoNaMensagem(message)
+   &&!/\b(remarc|mudar|muda|trocar|troca|cancel|desmarc|outro (dia|horario)|mais cedo|mais tarde)/.test(qRem)
+   &&(message.includes('?')||/\b(todos|tres|os dois|ambos|mesmo|tambem|junto|inclui|incluiu)\b/.test(qRem))){
+   const dmRem=feita[1].match(/(\d{2})\/(\d{2})/)
+   const ag=upcomingBookings.find((b:any)=>String(b.start_time||'').slice(0,5)===feita[2]&&(!dmRem||String(b.booking_date||'').slice(5,10)===`${dmRem[2]}-${dmRem[1]}`))
+   if(ag){
+    // nome de combo do catálogo ("Corte + Barba Express") é UM serviço, não dois
+    const partes=services.some((sv:any)=>normalize(sv.name)===normalize(String(ag.service_name||'')))?[ag.service_name]:String(ag.service_name||'').split(' + ').filter(Boolean)
+    reply=partes.length>1
+     ?`Sim, foi o agendamento inteiro: os ${partes.length===2?'dois':partes.length===3?'três':partes.length} serviços (${ag.service_name}) ficaram para ${formatDateBR(ag.booking_date)} às ${feita[2]}.`
+     :`Sim: ${ag.service_name} ficou para ${formatDateBR(ag.booking_date)} às ${feita[2]}.`
+    intent='other';handoff=false
+    next.pending_reschedule_booking_id=null;next.pending_reschedule_new_date=null;next.pending_reschedule_new_time=null
+   }
+  }
+ }
  let confirmouPerguntaDoServico=false
  // v29.325.0 — caso Calvin (30/10/2026, 15h01): "Podemos agendar para terça-feira as 16h?" → a JuIA
  // perguntou "É corte de cabelo para terça-feira, às 16h?" (pergunta livre do modelo, sem marca no estado

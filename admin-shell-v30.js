@@ -81,7 +81,8 @@
   const loginHtml = '<div class="admin-auth-brand"><img src="assets/icon-192.png" alt="Barbearia do Ju"><div><h1>Barbearia OS</h1></div></div>'
     + '<label>E-mail<input id="admin-email" type="email" autocomplete="email" placeholder="seu@email.com"></label>'
     + '<label>Senha<input id="admin-password" type="password" autocomplete="current-password" placeholder="••••••••"></label>'
-    + '<button id="admin-signin" class="btn primary" type="button">Entrar</button><p id="admin-message" class="field-help"></p>';
+    + '<button id="admin-signin" class="btn primary" type="button">Entrar</button><p id="admin-message" class="field-help"></p>'
+    + '<p class="field-help"><a href="admin-parceiro.html#primeiro-acesso">Barbeiro parceiro: primeiro acesso ou esqueci a senha</a></p>';
 
   const navHtml = '<nav>' + GROUPS.map(([label, items]) =>
     `<small class="admin-nav-group">${label}</small>` + items.map(([key, href, icon, text]) =>

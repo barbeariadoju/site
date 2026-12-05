@@ -2406,5 +2406,37 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r2 = await turno({ msg: 'vc era farmaceutico?', state: {}, history: [], ai: { intent: 'other', reply: 'Sim.', updates: {} }, contexto: ctxCliente('Fulano Teste') })
   checar('176b formação do Juliano sem título de especialista', /farmac[eê]utico/i.test(r2.reply) && !/especialista|todos os atendimentos/i.test(r2.reply), r2.reply)
 }
+// 177. v29.401.0 — caso Ricardo (05/12/2026, 07h49): depois do "sexta 11/12 às 14h não cabe", "E para sexta-feira, dia 18/12,
+//      às 13h?" ouviu "Na sexta (11/12) às 13:00 já está ocupado". A data escrita vence a guardada, mesmo sem o modelo devolver.
+{
+  const sexta1 = proxima(5) === hoje ? somar(hoje, 7) : proxima(5)
+  const sexta2 = somar(sexta1, 7)
+  const dm2 = `${sexta2.slice(8, 10)}/${sexta2.slice(5, 7)}`
+  const st = { date: sexta1, time: '14:00', services: ['Corte de cabelo'], name: 'Ricardo Teste' }
+  const hist = [{ role: 'assistant', content: `Na sexta (${sexta1.slice(8, 10)}/${sexta1.slice(5, 7)}) às 14:00 não cabe mais para Corte de cabelo (aproximadamente 40 min). O mais próximo que tenho é 14:50 ou 15:00. Serve pra você?` }]
+  const r = await turno({ msg: `E para sexta-feira, dia ${dm2}, às 13h?`, state: st, history: hist, ai: { intent: 'book', reply: 'Vou ver.', updates: { time: '13:00' } },
+    contexto: ctxCliente('Ricardo Teste'), vagas: { [sexta1]: ['12:45', '14:50'], [sexta2]: ['13:00', '13:40'] } })
+  checar('177 "dia 18/12" novo vence a sexta guardada', r.state?.date === sexta2 && !r.reply.includes(`(${sexta1.slice(8, 10)}/${sexta1.slice(5, 7)})`), { reply: r.reply, date: r.state?.date })
+}
+// 178. v29.401.0 — caso Arthur (04/12/2026, 17h08): no meio do agendamento novo, "Quero na navalha com toalha quente" ouviu
+//      "Não encontrei nenhum agendamento futuro nesse número para trocar o serviço". Sem reserva, troca o que está sendo marcado.
+{
+  const st = { date: dia2, services: ['Corte de cabelo', 'Barba Express'], name: 'Arthur Teste', period: 'tarde' }
+  const hist = [{ role: 'assistant', content: 'No período da tarde tenho horários entre 12:00 e 17:45. Alguns exemplos: 12:00, 12:45, 13:45. Qual horário fica melhor pra você?' }]
+  const r = await turno({ msg: 'Quero na navalha com toalha quente', state: st, history: hist, ai: { intent: 'change_service', reply: 'Certo.', updates: { services: ['Barba na navalha com toalha quente'] } },
+    contexto: ctxCliente('Arthur Teste'), vagas: { [dia2]: ['12:00', '12:45', '13:45'] } })
+  checar('178 troca de barba no agendamento em andamento não diz "não encontrei agendamento"', !/não encontrei nenhum agendamento/i.test(r.reply) && /navalha/i.test(JSON.stringify(r.state?.services || [])) && /cort/i.test(JSON.stringify(r.state?.services || [])), { reply: r.reply, services: r.state?.services })
+}
+// 179. v29.401.0 — caso Alessandra (05/12/2026, 08h01): três cortes num agendamento só, remarcado. "Para os três mesmo? Davi,
+//      Lucas e Marcelo?" abriu outra remarcação. Dúvida sobre a remarcação que acabou de sair = confirma, sem abrir outra.
+{
+  const svc = 'Corte de cabelo + Corte de cabelo + Corte de cabelo'
+  const dm = `${dia2.slice(8, 10)}/${dia2.slice(5, 7)}`
+  const futuros = [{ id: 'b179', booking_date: dia2, start_time: '08:30:00', service_name: svc, status: 'confirmed', duration_minutes: 120 }]
+  const hist = [{ role: 'assistant', content: `Prontinho! Mudei seu agendamento de quarta (${dm}) às 17:00 para quarta (${dm}) às 08:30.` }]
+  const r = await turno({ msg: 'Para os três mesmo? Davi, Lucas e Marcelo?', state: {}, history: hist, ai: { intent: 'reschedule', reply: 'Certo.', updates: {} },
+    contexto: ctxCliente('Alessandra Teste'), futuros, vagas: { [dia2]: ['08:30'] } })
+  checar('179 dúvida depois da remarcação confirma os três, sem abrir outra', /três serviços/.test(r.reply) && /08:30/.test(r.reply) && !/vamos remarcar|para qual dia/i.test(r.reply) && !r.state?.pending_reschedule_booking_id, r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

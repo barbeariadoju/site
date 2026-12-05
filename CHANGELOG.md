@@ -1,3 +1,37 @@
+## 29.401.0 — Primeiro acesso do parceiro pelo WhatsApp + atendimento do Anderson para o Dwight (05/12)
+
+**O que mudou**
+- Tela do parceiro (`/admin-parceiro.html`): o botão virou "Primeiro acesso ou esqueci a senha". O Dwight digita o
+  e-mail, recebe um código de 6 números no WhatsApp do cadastro da Equipe e cria a própria senha (function nova
+  `partner-access`, tabela `partner_access_codes`, migração 229). Só o hash do código fica no banco; 10 minutos,
+  5 tentativas, 3 pedidos a cada 15 minutos; a resposta do "enviar" é a mesma exista o e-mail ou não.
+- Tela de entrada do `/admin`: link "Barbeiro parceiro: primeiro acesso ou esqueci a senha".
+- Quem é parceiro e entra pelo `/admin` é mandado para a tela dele (`partner_me`) em vez de ver um painel vazio.
+- Banco: atendimento das 11h50 de 05/12 (Anderson) passou do Juliano para o Dwight, a pedido do Juliano ("a partir do
+  atendimento do Anderson já é o Dwight"), para a cota entrar no fechamento dele. John e Wellington já estavam com ele.
+
+**Por quê**
+- O convite por e-mail de 04/12 não foi aberto (o usuário seguia sem senha e sem e-mail confirmado na manhã de 05/12).
+  O canal que o Dwight usa de verdade é o WhatsApp; o código vai só para o número do cadastro, nunca para um número
+  digitado, e só para parceiro ativo (nunca administrador).
+
+**JuIA: revisão de 04-05/12 (3 erros reais, todos corrigidos no `ju-ia-site` + cenários 177-179 do simulador)**
+- Ricardo (05/12, 07h49): "E para sexta-feira, dia 18/12, às 13h?" ouviu a resposta da sexta 11/12. A oferta anterior
+  ("sexta (11/12)") trocava a data escrita, e sem data do modelo a do estado ficava. Agora UMA data escrita com dia e mês
+  vence as duas. O Juliano entrou na mão e marcou o dia 18.
+- Arthur (04/12, 17h08): no meio do agendamento novo, "Quero na navalha com toalha quente" ouviu "Não encontrei nenhum
+  agendamento futuro nesse número para trocar o serviço". Sem reserva futura e com agendamento em andamento, trocar o
+  serviço é trocar o que está sendo marcado. O Juliano marcou na mão (16/12 14h30).
+- Alessandra (05/12, 08h01): depois do "Prontinho! Mudei seu agendamento", "Para os três mesmo?" abriu outra remarcação.
+  Dúvida sobre a remarcação que acabou de sair confirma o que mudou (com os serviços) e não abre outra.
+- Simulador: 431 ok; 14 falhas que dependem da data (hoje é sábado), iguais sem a mudança.
+- Não mexido: "especialista em barba" respondido com "Sim" às 15h36 de 04/12 já está resolvido pela v29.398.0 (das 15h41).
+
+**Decidido contra o óbvio**
+- O código não usa o "magic link"/OTP do Supabase por e-mail: era exatamente o canal que não chegou.
+- O Anderson já é cliente e recebe o aviso único do parceiro (v29.396.0). Mantido: é a regra que o Juliano definiu
+  para cliente que marcou com ele e vai ser atendido pelo Dwight.
+
 ## 29.400.0 — Acesso próprio do barbeiro parceiro (Dwight), limitado aos atendimentos dele (04/12)
 
 Pedido do Juliano (03/12, e-mail do Dwight passado em 04/12): o Dwight precisa ver os atendimentos dele e concluir,

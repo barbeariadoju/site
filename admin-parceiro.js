@@ -18,7 +18,7 @@
     if (iso === somaDias(hoje(), -1)) return 'Ontem'
     return new Date(iso + 'T12:00:00Z').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' })
   }
-  const mostra = (qual) => { for (const id of ['pc-login', 'pc-nova-senha', 'pc-app']) $(id).hidden = id !== qual; $('pc-sair').hidden = qual === 'pc-login' }
+  const mostra = (qual) => { for (const id of ['pc-login', 'pc-primeiro', 'pc-nova-senha', 'pc-app']) $(id).hidden = id !== qual; $('pc-sair').hidden = qual !== 'pc-app' }
 
   let dia = hoje(), itens = [], aberto = null
 
@@ -87,11 +87,39 @@
     if (error) { $('pc-login-msg').textContent = /invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : error.message; return }
     $('pc-login-msg').textContent = ''; entrarNoApp()
   })
-  $('pc-esqueci').addEventListener('click', async () => {
-    const email = $('pc-email').value.trim()
-    if (!email) { $('pc-login-msg').textContent = 'Digite seu e-mail acima e toque de novo em "Esqueci a senha".'; return }
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/admin-parceiro.html' })
-    $('pc-login-msg').textContent = error ? error.message : 'Se o e-mail estiver cadastrado, chega um link para criar uma senha nova.'
+  // v29.401.0 — primeiro acesso / esqueci a senha: código de 6 números no WhatsApp do cadastro (function partner-access).
+  // O link por e-mail do convite não chegou (04/12); o WhatsApp do Dwight é o canal que ele usa de verdade.
+  const acesso = async (body) => {
+    const { data, error } = await sb.functions.invoke('partner-access', { body })
+    if (!error && !data?.error) return { ok: true, data }
+    let msg = data?.error || ''
+    if (!msg && error?.context?.json) { try { msg = (await error.context.json())?.error || '' } catch (_e) { /* sem corpo */ } }
+    return { ok: false, msg: msg || 'Não deu certo agora. Tente de novo em instantes.' }
+  }
+  const abrirPrimeiro = () => {
+    $('pc-cod-email').value = $('pc-email').value.trim()
+    $('pc-cod-form').hidden = false; $('pc-def-form').hidden = true; $('pc-primeiro-msg').textContent = ''
+    mostra('pc-primeiro')
+  }
+  $('pc-esqueci').addEventListener('click', abrirPrimeiro)
+  $('pc-voltar-login').addEventListener('click', () => mostra('pc-login'))
+  $('pc-cod-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('pc-primeiro-msg').textContent = 'Enviando…'
+    const r = await acesso({ action: 'send', email: $('pc-cod-email').value.trim() })
+    $('pc-primeiro-msg').textContent = r.ok ? r.data.message : r.msg
+    if (r.ok) { $('pc-cod-form').hidden = true; $('pc-def-form').hidden = false; $('pc-cod').focus() }
+  })
+  $('pc-def-form').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const email = $('pc-cod-email').value.trim(), s1 = $('pc-def-senha1').value, s2 = $('pc-def-senha2').value
+    if (s1.length < 8) { $('pc-primeiro-msg').textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return }
+    if (s1 !== s2) { $('pc-primeiro-msg').textContent = 'As duas senhas não são iguais.'; return }
+    $('pc-primeiro-msg').textContent = 'Salvando…'
+    const r = await acesso({ action: 'set', email, code: $('pc-cod').value.trim(), password: s1 })
+    if (!r.ok) { $('pc-primeiro-msg').textContent = r.msg; return }
+    const { error } = await sb.auth.signInWithPassword({ email, password: s1 })
+    if (error) { $('pc-primeiro-msg').textContent = 'Senha salva. Agora entre com ela.'; mostra('pc-login'); return }
+    $('pc-primeiro-msg').textContent = ''; entrarNoApp()
   })
   $('pc-senha-form').addEventListener('submit', async (e) => {
     e.preventDefault()
@@ -111,7 +139,7 @@
 
   ;(async () => {
     const { data } = await sb.auth.getSession()
-    if (!data.session) { mostra('pc-login'); return }
+    if (!data.session) { if (/primeiro-acesso/.test(location.hash)) abrirPrimeiro(); else mostra('pc-login'); return }
     if (precisaSenha) { mostra('pc-nova-senha'); return }
     entrarNoApp()
   })()
