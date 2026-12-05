@@ -30,9 +30,12 @@ export const quandoFalado = (data: string, hora: string, hoje: string) => {
   return `${dia}, ${iso.slice(8, 10)}/${iso.slice(5, 7)}, às ${h}`
 }
 
-export const textoAvisoParceiro = (a: { nome?: string | null; parceiro: string; data: string; hora: string; hoje: string }) => {
+// v29.402.0 — caso Anderson (05/12/2026, 08h45): o aviso prometeu "eu encontro um horário mais cedo", ele pediu a manhã
+// e a manhã do Juliano estava cheia; a JuIA só tinha horários do Dwight para oferecer. Pedido do Juliano: quando ele
+// não tem vaga antes do horário do cliente, o aviso não promete "mais cedo" — oferece ver outro dia com ele.
+export const textoAvisoParceiro = (a: { nome?: string | null; parceiro: string; data: string; hora: string; hoje: string; julianoTemMaisCedo?: boolean }) => {
   const nome = primeiroNome(a.nome)
   const ola = nome ? `Olá, ${nome}, tudo bem?` : 'Olá, tudo bem?'
   return `${ola} Aqui é o Juliano, da Barbearia do Ju. Quero te avisar com antecedência: agora a barbearia conta com o ${a.parceiro}, barbeiro parceiro que atende no fim da tarde e aos sábados. No seu horário de ${quandoFalado(a.data, a.hora, a.hoje)}, quem vai te atender é ele.\n\n`
-    + `O ${a.parceiro} é de minha total confiança, um excelente profissional, e trabalha com o mesmo cuidado de sempre. Se preferir ser atendido por mim, é só responder aqui que eu encontro um horário mais cedo para você.`
+    + `O ${a.parceiro} é de minha total confiança, um excelente profissional, e trabalha com o mesmo cuidado de sempre. Se preferir ser atendido por mim, é só responder aqui que ${a.julianoTemMaisCedo === false ? 'eu vejo com você outro dia em que eu tenha horário' : 'eu encontro um horário mais cedo para você'}.`
 }

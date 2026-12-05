@@ -1,3 +1,17 @@
+## 29.402.0 — Aviso do parceiro só promete "horário mais cedo" quando o Juliano tem vaga (05/12)
+
+**O que mudou**
+- `aviso-parceiro`: antes de mandar, confere se o Juliano tem uma vaga livre, do tamanho do serviço, entre agora (+30 min)
+  e o horário do cliente (até 14 dias). Tem → "eu encontro um horário mais cedo para você" (como antes). Não tem →
+  "eu vejo com você outro dia em que eu tenha horário". Texto em `_shared/aviso-parceiro.ts`, teste novo no unitário.
+
+**Por quê**
+- Caso Anderson (05/12, 08h45): o corte das 11h50 passou para o Dwight; o aviso prometeu horário mais cedo, ele pediu a
+  manhã, e a manhã do Juliano estava cheia. A JuIA só tinha horários do Dwight para oferecer. Pedido do Juliano: "ajusta".
+
+**Decidido contra o óbvio**
+- Na dúvida (erro ao consultar a agenda) o aviso NÃO promete: prometer e não cumprir é pior que oferecer outro dia.
+
 ## 29.401.0 — Primeiro acesso do parceiro pelo WhatsApp + atendimento do Anderson para o Dwight (05/12)
 
 **O que mudou**

@@ -26,4 +26,10 @@ describe('aviso do barbeiro parceiro', () => {
   it('sem nome, cumprimenta sem nome', () => {
     expect(textoAvisoParceiro({ nome: '', parceiro: 'Dwight', data: '2026-12-04', hora: '19:15', hoje: '2026-12-04' }).startsWith('Olá, tudo bem? Aqui é o Juliano')).toBe(true);
   });
+  it('v29.402.0 (caso Anderson): sem vaga do Juliano antes, não promete "mais cedo"', () => {
+    const base = { nome: 'Fulano', parceiro: 'Dwight', data: '2026-12-05', hora: '11:50:00', hoje: '2026-12-05' };
+    expect(textoAvisoParceiro({ ...base, julianoTemMaisCedo: false })).not.toContain('mais cedo');
+    expect(textoAvisoParceiro({ ...base, julianoTemMaisCedo: false })).toContain('outro dia em que eu tenha horário');
+    expect(textoAvisoParceiro({ ...base, julianoTemMaisCedo: true })).toContain('um horário mais cedo');
+  });
 });

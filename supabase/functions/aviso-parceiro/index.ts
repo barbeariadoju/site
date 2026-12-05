@@ -28,6 +28,35 @@ const canonicalPhone = (value = '') => {
   return ''
 }
 
+// v29.402.0 — caso Anderson (05/12/2026): o aviso só promete "um horário mais cedo" se o Juliano (dono) tiver mesmo uma
+// vaga livre, do tamanho do serviço, entre agora (+30 min) e o horário do cliente. Olha até 14 dias; reserva mais longe
+// que isso sempre tem dia antes. Na dúvida (erro de consulta), não promete.
+async function temVagaDoDonoAntes(admin: any, c: any, hoje: string): Promise<boolean> {
+  try {
+    const { data: dono } = await admin.from('professionals').select('id').eq('is_owner', true).limit(1)
+    const donoId = dono?.[0]?.id
+    if (!donoId) return false
+    const { data: bk } = await admin.from('bookings').select('duration_minutes').eq('id', c.booking_id).maybeSingle()
+    const dur = Number(bk?.duration_minutes) || 40
+    const dataCli = String(c.booking_date).slice(0, 10), horaCli = String(c.start_time).slice(0, 5)
+    const agora = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.now() + 30 * 60 * 1000))
+    const somar = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+    for (let i = 0; i < 14; i++) {
+      const dia = somar(hoje, i)
+      if (dia > dataCli) return false
+      const { data: slots } = await admin.rpc('get_available_slots', { p_date: dia, p_duration_minutes: dur })
+      for (const s of (slots || []) as any[]) {
+        const t = String(s.slot_time).slice(0, 5)
+        if (dia === hoje && t < agora) continue
+        if (dia === dataCli && t >= horaCli) continue
+        const { data: pid } = await admin.rpc('professional_for_slot', { p_date: dia, p_time: t })
+        if (pid === donoId) return true
+      }
+    }
+    return true
+  } catch (_e) { return false }
+}
+
 const LIMITE_POR_RODADA = 4 // ritmo baixo (restrição de 01/10); a rodada é a cada 15 min
 
 Deno.serve(async (request: Request) => {
@@ -56,7 +85,8 @@ Deno.serve(async (request: Request) => {
   for (const c of (cands || []) as any[]) {
     const number = canonicalPhone(c.phone)
     if (!number) continue
-    const text = semEmoji(textoAvisoParceiro({ nome: c.customer_name, parceiro: c.parceiro, data: c.booking_date, hora: c.start_time, hoje }))
+    const julianoTemMaisCedo = await temVagaDoDonoAntes(admin, c, hoje)
+    const text = semEmoji(textoAvisoParceiro({ nome: c.customer_name, parceiro: c.parceiro, data: c.booking_date, hora: c.start_time, hoje, julianoTemMaisCedo }))
     if (dryRun) { itens.push({ nome: c.customer_name, data: c.booking_date, hora: c.start_time, text }); continue }
     if (enviados >= LIMITE_POR_RODADA) { itens.push({ nome: c.customer_name, adiado: 'limite_da_rodada' }); continue }
     // Não atravessa uma conversa em andamento: se alguém falou com ele nos últimos 10 min, fica pra próxima rodada.
