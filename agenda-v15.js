@@ -121,7 +121,7 @@ import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules
       x.setAttribute('aria-current',p===n?'step':'false');
     });
     updateSummary();
-    if(n===2&&!$('agenda-date').value){$('agenda-date').value=firstEligibleDate();await loadSlots({autoAdvance:true,reason:'initial'})}
+    if(n===2&&!$('agenda-date').value){await extrasPronto;/* v29.403.1: sem esperar, segunda extra virava terça */$('agenda-date').value=firstEligibleDate();await loadSlots({autoAdvance:true,reason:'initial'})}
     requestAnimationFrame(()=>{
       const panel=document.querySelector(`[data-step="${n}"]`);
       const flowStart=document.querySelector('.booking-progress');

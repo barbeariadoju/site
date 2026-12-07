@@ -1,3 +1,7 @@
+## 29.403.1 — Dia extra aberto vem selecionado na agenda (07/12)
+
+Na segunda extra de 07/12, quem chegava pelo SMS da campanha via a **terça** já marcada: a data inicial era escolhida antes de a lista de dias extras (`dias_abertos_extra`) chegar do banco, então a segunda contava como fechada. A faixa de dias era desenhada depois, já com a lista, e mostrava a segunda sem seleção. Agora a escolha da data inicial espera essa lista (`agenda-v15.js`).
+
 ## 29.403.0 — Dia aberto fora da escala: segunda 07/12 e feriado de 08/12 com o Dwight (05/12)
 
 **O que mudou**
