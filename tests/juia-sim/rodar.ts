@@ -2438,5 +2438,45 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     contexto: ctxCliente('Alessandra Teste'), futuros, vagas: { [dia2]: ['08:30'] } })
   checar('179 dúvida depois da remarcação confirma os três, sem abrir outra', /três serviços/.test(r.reply) && /08:30/.test(r.reply) && !/vamos remarcar|para qual dia/i.test(r.reply) && !r.state?.pending_reschedule_booking_id, r.reply)
 }
+// 180-183. v29.404.0 — quem atende (casos Caue 08/12 e Douglas 09/12) e o dia da conversa no limite do fechamento.
+{
+  const quinta = proxima(4) === hoje ? somar(hoje, 7) : proxima(4)
+  const dmQ = `${quinta.slice(8, 10)}/${quinta.slice(5, 7)}`
+  const st = { date: quinta, services: ['Barba na navalha com toalha quente'], name: 'Caue Teste' }
+  const hist = [{ role: 'assistant', content: `Consigo te atender na quinta (${dmQ}) sim! Ainda tenho alguns horários para Barba na navalha com toalha quente (aproximadamente 40 min). Você prefere de manhã, à tarde ou no final do dia?` }]
+  const vagas = { [quinta]: ['12:00', '13:15', '16:15', '16:45', '17:45'] }
+  const r = await turno({ msg: 'Não tem com o Juliano?', state: st, history: hist, ai: { intent: 'availability', reply: hist[0].content, updates: {} }, contexto: ctxCliente('Caue Teste'), vagas })
+  checar('180 "Não tem com o Juliano?" oferece só horários dele', /Com o Juliano/.test(r.reply) && /12:00/.test(r.reply) && !/16:45|17:45/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Quem vai me atender?', state: { ...st, time: '17:45' }, history: hist, ai: { intent: 'availability', reply: hist[0].content, updates: {} }, contexto: ctxCliente('Caue Teste'), vagas })
+  checar('181 "Quem vai me atender?" responde o profissional do horário', /quem te atende é o Dwight/.test(r2.reply) && !/manhã, à tarde/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: '17:45', state: st, history: hist, ai: { intent: 'book', reply: 'Certo.', updates: { time: '17:45' } }, contexto: ctxCliente('Caue Teste'), vagas })
+  checar('183 horário sem dia usa o dia da conversa, não o "hoje"', !/^Hoje o atendimento/.test(r3.reply), r3.reply)
+}
+{
+  const terca = proxima(2) === hoje ? somar(hoje, 7) : proxima(2)
+  const aviso = 'Olá, Douglas, tudo bem? Aqui é o Juliano, da Barbearia do Ju. Quero te avisar com antecedência: agora a barbearia conta com o Dwight, barbeiro parceiro que atende no fim da tarde e aos sábados. No seu horário de terça, às 17h30, quem vai te atender é ele.\n\nO Dwight é de minha total confiança, um excelente profissional, e trabalha com o mesmo cuidado de sempre. Se preferir ser atendido por mim, é só responder aqui que eu encontro um horário mais cedo para você.'
+  const futuros = [{ id: 'b182', booking_date: terca, start_time: '17:30:00', service_name: 'Corte de cabelo infantil', status: 'confirmed', duration_minutes: 40 }]
+  const r = await turno({ msg: 'Olá Ju, não consigo ir mais cedo, infelizmente. Vamos tentar seguir com o Dwight então...', state: {}, history: [{ role: 'assistant', content: aviso }],
+    ai: { intent: 'reschedule', reply: 'Vamos remarcar seu agendamento. Para qual dia e horário você quer mudar?', updates: {} }, contexto: ctxCliente('Douglas Teste'), futuros, vagas: { [terca]: ['09:30'] } })
+  checar('182 aceitar o Dwight mantém o horário, sem remarcar', /segue mantido com o Dwight/.test(r.reply) && /17:30/.test(r.reply) && !r.state?.pending_reschedule_booking_id, r.reply)
+}
+// 184. v29.404.0 — caso Henrique (05/12/2026): "barbar e o pezinho" reservou só o Pezinho.
+{
+  const r = await turno({ msg: 'Tem horário aí hj fazer a barbar e o pezinho ?', state: {}, history: [], ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Pezinho (acabamento)'], date: dia1 } },
+    contexto: ctxCliente('Henrique Teste'), vagas: { [dia1]: ['15:05', '15:15'] } })
+  checar('184 "barbar e o pezinho" leva a barba junto', /barba/i.test(JSON.stringify(r.state?.services || [])) && /pezinho/i.test(JSON.stringify(r.state?.services || [])), { reply: r.reply, services: r.state?.services })
+}
+// 185. v29.404.0 — caso Pedro (09/12/2026): "mim e mais 3 amigos pra fazer luzes" virou uma reserva só. Grupo = Juliano.
+{
+  const r = await turno({ msg: 'Teria horário para mim e mais 3 amigos pra fazer luzes', state: {}, history: [], ai: { intent: 'availability', reply: 'Anotei Luzes.', updates: { services: ['Luzes'] } },
+    contexto: ctxCliente('Pedro Teste'), vagas: { [dia1]: ['08:30', '11:45'] } })
+  checar('185 grupo de 4 com química vai para o Juliano, sem reserva', r.handoff === true && /grupo/.test(r.reply) && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), r.reply)
+}
+// 186. v29.404.0 — caso Valdeniz (05/12/2026): "Qual o seu horário de atendimento?" ouviu só horários livres.
+{
+  const r = await turno({ msg: 'Qual o seu horário de atendimento?', state: { services: ['Corte de cabelo'], date: dia1 }, history: [], ai: { intent: 'availability', reply: 'Tenho 08:30, 10:30 e 12:30. Qual fica melhor?', updates: {} },
+    contexto: ctxCliente('Valdeniz Teste'), vagas: { [dia1]: ['08:30', '10:30', '12:30'] } })
+  checar('186 pergunta de expediente leva o expediente', /terça a sexta, das 8h30 às 20h/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

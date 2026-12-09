@@ -1,0 +1,43 @@
+// v29.404.0 — quem atende em cada horário, e o que fazer quando o cliente pergunta ou pede o Juliano.
+// Casos reais que motivaram (08 e 09/12/2026):
+//  - Caue (08/12, 17h06 e 17h08): "Não tem com o Juliano?" e "Quem vai me atender?" foram ignoradas duas vezes (a
+//    JuIA repetiu "Você prefere de manhã, à tarde ou no final do dia?"); ele cancelou e o Juliano teve de resgatar à mão.
+//  - Douglas (09/12, 12h41): respondeu ao aviso do parceiro "Vamos tentar seguir com o Dwight então" e a JuIA abriu
+//    uma remarcação; "Eu não quero remarcar, vou seguir da forma que está" ouviu "17:30 não está disponível" — o
+//    horário era DELE. Quem aceita o Dwight tem o horário mantido, sem remarcação.
+// Escala (professional_schedules, v29.397.0): Juliano ter-sex 08h30–16h30, sábado 08h30–12h; depois, o Dwight.
+// Dia aberto fora da escala (dias_extras: segunda, feriado) é todo do Dwight (regra do Juliano, 05/12).
+
+const min = (hhmm: string) => Number(String(hhmm).slice(0, 2)) * 60 + Number(String(hhmm).slice(3, 5))
+
+/** O Juliano atende neste início de horário? (fora da escala dele = parceiro) */
+export const julianoAtende = (iso: string, hhmm: string) => {
+  const wd = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).getUTCDay()
+  if (wd < 2) return false
+  const t = min(hhmm)
+  if (t < 8 * 60 + 30) return false
+  return wd === 6 ? t < 12 * 60 : t < 16 * 60 + 30
+}
+
+/** "Não tem com o Juliano?", "quero com o Ju", "prefiro o Juliano", "pode ser com o Juliano" (texto já normalizado). */
+export const pedeJuliano = (q: string) => {
+  const t = String(q || '')
+  if (/\bfalar\s+com\b/.test(t)) return false // pedido de conversa com ele é handoff, não preferência de barbeiro
+  return /\b(com|pelo|c)\s+(o\s+)?(proprio\s+)?(ju|juliano)\b/.test(t) || /\bprefiro\s+(o\s+)?(ju|juliano)\b/.test(t)
+}
+
+/** "Quem vai me atender?", "quem corta?", "é você que vai cortar?" */
+export const perguntaQuemAtende = (q: string) =>
+  /\bquem\s+(e\s+que\s+)?(vai\s+)?(me\s+)?(atende|atender|corta|cortar|faz|fazer)\b/.test(String(q || ''))
+  || /\b(e|sera)\s+(voce|vc|o juliano|o ju)\s+que\s+(vai\s+)?(atende|atender|corta|cortar)\b/.test(String(q || ''))
+
+/** Resposta ao aviso do parceiro aceitando o Dwight / mantendo o horário. */
+export const mantemComParceiro = (q: string) => {
+  const t = String(q || '')
+  if (/\b(prefiro|quero)\s+(com\s+)?(o\s+)?(voce|vc|ju|juliano)\b/.test(t)) return false
+  return /\b(seguir|sigo|fica|fico|manter|mantem|mantenho|pode ser|tudo bem|sem problema|tranquilo)\b.{0,25}\b(com\s+)?(o\s+)?(dwight|ele|parceiro)\b/.test(t)
+    || /\bnao\s+quero\s+(remarcar|mudar|trocar)\b/.test(t)
+    || /\b(seguir|manter|deixar)\s+(da forma|do jeito|como)\s+(que\s+)?esta\b/.test(t)
+}
+
+export const REGRA_EQUIPE = 'De terça a sexta, até as 16h30, e no sábado, até as 12h, quem atende é o Juliano; depois disso, o Dwight, barbeiro parceiro da casa.'

@@ -19,6 +19,7 @@ import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { textoClubeExplica } from '../_shared/clube-regras.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
+import { julianoAtende, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 // v29.403.0 (pedido do Juliano, 05/12/2026: segunda 07/12 e feriado de 08/12 abertos com o Dwight): dia aberto fora da
 // escala vem da tabela dias_extras (RPC dias_abertos_extra), carregada no início de cada conversa. Domingo/segunda só
@@ -1868,6 +1869,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // certo" ficou sem resposta. Pedido explícito de gente é determinístico: uma frase curta,
  // sem agenda, e handoff (push pro Juliano). Não depende do modelo classificar certo.
  let pediuHumano=false,pediuRemedio=false
+ // v29.404.0: frase própria do recado (retoque, pagamento depois, grupo, química) sobrevive ao fechamento do handoff.
+ let replyHumanoFixo=''
  {
   const q=normalize(message)
   // v29.293.0 (caso Moisés, 13/10/2026, 18h06): "Falar com o Junior" recebeu a oferta de amanhã de novo —
@@ -1906,6 +1909,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    &&(/\bretoc\w*|\bretoque\b/.test(q)||/\bcortei\b[^.!?]{0,40}\b(ontem|anteontem|essa semana|semana passada|esses dias|sabado|semana retrasada)\b/.test(q)&&/\b(diminuir|baixar|tirar (mais|um pouco)|acertar|ajustar|arrumar|corrigir|repassar)\b/.test(q))){
    pediuHumano=true
    reply='Retoque de corte recente é com o Juliano. Já avisei ele, e ele te responde por aqui para combinar o melhor momento.'
+   replyHumanoFixo=reply
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
   }
@@ -1916,6 +1920,25 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    &&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
    pediuHumano=true
    reply='Sobre o pagamento para depois, quem combina é o Juliano. Já avisei ele, e ele te responde por aqui.'
+   replyHumanoFixo=reply
+   intent='handoff';handoff=true;actions=[]
+   for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
+  }
+  // v29.404.0 — caso Pedro (09/12/2026, 15h34): "Teria horário para mim e mais 3 amigos pra fazer luzes" virou UMA
+  // reserva de Luzes (100 min) no sábado; "Nesse horário vc consegue fazer os 4", "E meus amigos?" e "vamos fazer corte
+  // também" foram ignorados até o "me embolei". Quatro luzes são quase 7 h de cadeira: grupo de 3 ou mais pessoas, ou
+  // química para mais de uma, é o Juliano que organiza. Grupo de 2 cortes segue no fluxo de grupo (v29.63.0).
+  else if((()=>{
+   const n=(s:string)=>(({um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6}) as Record<string,number>)[s]||Number(s)||0
+   const mMais=q.match(/\b(eu|mim|nos)\s+e\s+mais\s+(\d|um|uma|dois|duas|tres|quatro|cinco|seis)\b/)
+   const mN=q.match(/\b(\d|dois|duas|tres|quatro|cinco|seis)\s+(amigos|colegas|pessoas|primos|irmaos|parceiros)\b/)
+   const pessoas=mMais?n(mMais[2])+1:mN?n(mN[1])+(/\b(eu|mim)\b/.test(q)?1:0):0
+   const quimica=/\b(luzes|luz|platinad\w*|nevou|nevad\w*|descolor\w*|tint\w*|pigment\w*|alisa\w*|relaxa\w*|progressiva|selag\w*)\b/.test(q)
+   return pessoas>=3||(pessoas>=2&&quimica)
+  })()&&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
+   pediuHumano=true
+   reply='Para atender um grupo, quem organiza os horários é o Juliano, para ninguém ficar esperando. Já avisei ele, e ele te responde por aqui com as opções.'
+   replyHumanoFixo=reply
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
   }
@@ -1944,6 +1967,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   if(alisaNaConversa&&svcAlisa&&perguntaTecnica&&!fotoRef&&!/\b(cancel|remarc)/.test(qq)){
    quimicaTratada=true;pediuHumano=true
    reply='Boa pergunta. Isso depende do seu tipo de cabelo e de como ele reage ao produto, então quem te responde certinho é o Juliano. Já avisei ele, e ele te responde por aqui assim que sair do atendimento.'
+   replyHumanoFixo=reply
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
   }else if(svcAlisa&&perguntaExiste&&!perguntaTecnica){
@@ -2662,7 +2686,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // escolhida inclui a que vem dentro do combo; e resposta que já nomeia a barba não é pergunta genérica.
  const barbaJaEscolhida=chosen.some((s:any)=>s.category==='barba'||familiesOfService(String(s.name)).has('barba'))
  const nomeiaBarba=/navalha|toalha|ozon|express|maquina|barboterapia/.test(normalizedQuestion)
- const pedidoBarbaGenerico=/\bbarba\b(?!\s*express)/i.test(message)&&!barbaNegated&&!barbaProduto&&!barbaJaEscolhida&&!nomeiaBarba&&!isPriceOrInfoQuestion&&!isExplainQuestion&&!barbaServicoEspecifico&&intent!=='handoff'
+ // v29.404.0 — caso Henrique (05/12/2026, 14h21): "Tem horário aí hj fazer a barbar e o pezinho?" reservou só o
+ // Pezinho (R$ 20); o atendimento real foi barba + pezinho (R$ 70). "barbar"/"barbear" também é pedido de barba.
+ const pedidoBarbaGenerico=/\bbarb(a|ar|ear)\b(?!\s*express)/i.test(message)&&!barbaNegated&&!barbaProduto&&!barbaJaEscolhida&&!nomeiaBarba&&!isPriceOrInfoQuestion&&!isExplainQuestion&&!barbaServicoEspecifico&&intent!=='handoff'
  // v29.290.0 — caso Cauã (13/10/2026, 07h49): "Vou querer corte +barba" levou a lista das três barbas com
  // preço e duração, e ele parou de responder. Pedido do Juliano: menos perguntas, menos palavras. Barba sem
  // nome vira Barba Express (a mais simples) e a confirmação avisa que dá pra trocar por uma mais completa.
@@ -5061,7 +5087,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const diaA=/\bamanh[ãa]\b/.test(normalizedQuestion)?addDaysISO(today(),1):(semanaA.length===1?semanaA[0]:'')
   if(diaA){
    const wdA=new Date(diaA+'T12:00:00-03:00').getUTCDay()
-   const limA=wdA>=2&&wdA<=6?Math.floor((await fechamentoDoDiaMin(supabase,diaA))/60):0 // v29.393.0: dia esticado
+   const limA=(wdA>=2&&wdA<=6)||DIAS_EXTRAS.has(diaA)?Math.floor((await fechamentoDoDiaMin(supabase,diaA))/60):0 // v29.393.0: dia esticado
    const fA=diaFechadoInfo(diaA)
    const rotA=diaA===addDaysISO(today(),1)?'Amanhã':emDiaCap(diaA)
    avisoAbertoHoje=fA.fechado||!limA?`${rotA} não estamos abertos.`:`${rotA} atendemos até ${limA}h.`
@@ -5286,7 +5312,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   if(pedido&&pedido>=today()){
    const wdPedido=new Date(pedido+'T12:00:00-03:00').getUTCDay()
    const excepcional=closures.find((c:any)=>String(c?.date||'')===formatDateBR(pedido))
-   if(wdPedido===0||wdPedido===1||excepcional){
+   // v29.404.0 — caso Alfredo (segunda 07/12/2026, 16h16, dia aberto em dias_extras): "Hoje vc tem horário? Agora as
+   // 16h30?" ouviu "Hoje a barbearia não abre: atendemos de terça a sábado" — a régua aqui era o dia da semana cru.
+   if(naoAbrePelaSemana(pedido)||excepcional){
     const durP=chosen.reduce((a:number,s:any)=>a+s.duration,0)
     // v29.291.0 (caso Venilson): dia da semana dito pelo nome e fechado → o mesmo dia da semana seguinte.
     // Domingo/segunda não entram: não existe "próximo domingo" aberto.
@@ -7240,6 +7268,69 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
   const jaFechou=/agradec|obrigad|otimo dia|bom descanso|abraco|ate (mais|logo|breve|la|ja|amanha|daqui a pouco)|desejo|te esperamos|pode vir tranquilo|sera um prazer|prazer em atend|quem vai te atender e ele/.test(lastAssistant)
   if(despedidaPura&&jaFechou&&!isQuestion&&intent!=='book'&&intent!=='cancel'&&intent!=='reschedule'){reply='';actions=[];handoff=false;intent='other'}
  }
+ // v29.404.0 — quem atende (casos Caue, 08/12, e Douglas, 09/12; regra em _shared/quem-atende.ts). "Não tem com o
+ // Juliano?" e "Quem vai me atender?" eram ignoradas (a resposta repetia a pergunta do período), e quem aceitava o
+ // Dwight depois do aviso do parceiro caía numa remarcação que dizia que o horário DELE não estava disponível.
+ {
+  const reservouQA=/\b(reservad[oa]|prontinho|mudei seu|cancelei|inclu[ií]d[oa])\b/i.test(String(reply||''))
+  const avisoParceiroAntes=/quem vai te atender e ele/.test(normalize(ultimaFalaJuIA))
+  const reservaQA:any=upcomingBookings.length?upcomingBookings[0]:null
+  const isoOk=(d:any)=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&d>=today()
+  if(!handoff&&!pediuHumano&&!reservouQA&&intent!=='cancel'){
+   if(avisoParceiroAntes&&reservaQA&&mantemComParceiro(normalizedQuestion)){
+    const nomeQA=firstName(contextFullName)
+    reply=`Combinado${nomeQA?`, ${nomeQA}`:''}. Seu horário ${emDia(String(reservaQA.booking_date).slice(0,10))} às ${String(reservaQA.start_time).slice(0,5)} segue mantido com o Dwight. Te esperamos na Barbearia do Ju.`
+    next.pending_reschedule_booking_id=null;next.pending_reschedule_new_date=null;next.pending_reschedule_new_time=null
+    intent='other';actions=[]
+   }else if(pedeJuliano(normalizedQuestion)||perguntaQuemAtende(normalizedQuestion)){
+    const diaQA=isoOk(next.date)?next.date:(reservaQA?String(reservaQA.booking_date).slice(0,10):'')
+    const horaQA=/^\d\d:\d\d/.test(String(next.time||''))?String(next.time).slice(0,5)
+     :(reservaQA&&String(reservaQA.booking_date).slice(0,10)===diaQA?String(reservaQA.start_time).slice(0,5):'')
+    if(pedeJuliano(normalizedQuestion)){
+     if(diaQA&&horaQA&&julianoAtende(diaQA,horaQA)){
+      reply=`${emDiaCap(diaQA)} às ${horaQA} quem te atende é o próprio Juliano.`
+      actions=[]
+     }else if(diaQA){
+      const nomesQA=Array.isArray(next.services)?next.services:[]
+      const durQA=nomesQA.reduce((a:number,n:string)=>a+(Number(findService(n)?.duration)||0),0)||(reservaQA?Number(reservaQA.duration_minutes)||40:40)
+      let julSlots:string[]=[]
+      try{
+       const {data:sl}=await supabase.rpc('get_available_slots',{p_date:diaQA,p_duration_minutes:durQA})
+       julSlots=(Array.isArray(sl)?sl:[]).map((r:any)=>String(r.slot_time).slice(0,5)).filter((t:string)=>julianoAtende(diaQA,t))
+      }catch(eQA){console.error('[ju-ia-site] slots do Juliano',eQA)}
+      if(julSlots.length){
+       const am=slotsSample(julSlots)
+       reply=`Com o Juliano, ${emDia(diaQA)}, tenho ${listaOu(am)}. ${REGRA_EQUIPE} Qual fica melhor pra você?`
+       actions=am.map((t:string)=>({label:t,message:t}))
+      }else{
+       reply=`${emDiaCap(diaQA)} o Juliano já não tem horário livre. ${REGRA_EQUIPE} Quer que eu veja outro dia com ele?`
+       actions=[]
+      }
+      if(!next.completed)next.time=null
+      next.period=null
+     }else{
+      reply=`${REGRA_EQUIPE} Para qual dia você quer o horário com o Juliano?`
+      actions=[]
+     }
+    }else if(diaQA&&horaQA){
+     const ju=julianoAtende(diaQA,horaQA)
+     reply=`${emDiaCap(diaQA)} às ${horaQA} quem te atende é ${ju?'o Juliano':'o Dwight, barbeiro parceiro da casa'}.${ju?'':' Se preferir o Juliano, é só me dizer que eu vejo um horário com ele.'}`
+     actions=[]
+    }else{
+     reply=REGRA_EQUIPE
+     actions=[]
+    }
+    intent='other';handoff=false
+   }
+  }
+ }
+ // v29.404.0 — caso Valdeniz (05/12/2026, 21h38-21h41): "De sábado vc trabalha" ouviu "Hoje não tenho mais vaga.
+ // Consigo te atender na segunda" e "Qual o seu horário de atendimento?" ouviu uma lista de horários livres — as duas
+ // perguntas ficaram sem resposta. Pergunta de expediente leva o expediente, antes do resto.
+ if(!handoff&&!pediuHumano&&String(reply||'').trim()&&!/8h30|08:30 às|das 8/.test(String(reply))
+  &&/\b(qual|quais)\s+(e\s+)?(o\s+|os\s+)?(seu\s+|teu\s+|de\s+voces\s+)?horarios?\s+de\s+(atendimento|funcionamento|trabalho)\b|\b(que|q)\s+horas?\s+(voces\s+|vcs\s+|voce\s+|vc\s+)?(abre|abrem|fecha|fecham|atende|atendem)\b|\b(de|no|nos|aos)\s+sabados?\s+(voce|vc|voces|vcs)\s+(trabalha|trabalham|atende|atendem|abre|abrem)\b/.test(normalizedQuestion)){
+  reply=`Atendemos de terça a sexta, das 8h30 às 20h, e no sábado, das 8h30 às 17h; domingo e segunda a barbearia não abre.\n\n${reply}`
+ }
  // v29.62.0 — aviso da regra das famílias (só quando o código tirou algo da lista). Cede a
  // vez quando a resposta já traz o aviso específico antigo de barba (29.50.0, "não pagar em
  // dobro") ou de pezinho (29.43.6) — testado ao vivo em 22/08: sem isso saíam os dois.
@@ -7247,7 +7338,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // v29.142.0 — pedido de gente vence tudo: nenhum bloco de fluxo pode ter reescrito a resposta.
  if(pediuHumano){
   // v29.374.0: o pedido de remédio tem frase própria; esta linha trocava pelo "Claro. Vou avisar o Juliano".
-  reply=pediuRemedio?'Vou passar o seu pedido para o Juliano agora mesmo; ele te responde por aqui assim que puder.':textoChamaJuliano()
+  reply=replyHumanoFixo||(pediuRemedio?'Vou passar o seu pedido para o Juliano agora mesmo; ele te responde por aqui assim que puder.':textoChamaJuliano())
   intent='handoff';handoff=true;actions=[]
  }
  // v29.365.0 — caso João (17/11/2026): horário pra outra pessoa, sem o nome dela, e a resposta (do código ou do
@@ -7305,13 +7396,17 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
   if(/^\d\d:\d\d$/.test(horaPedida)&&!pediuHumano&&!noticiaTriste&&intent!=='cancel'&&!reservouAgora){
    const hojeISO=today(),wdHoje=new Date(hojeISO+'T12:00:00-03:00').getUTCDay()
    const semanaF=weekdayDatesMentioned(normalizedQuestion,hojeISO)
-   const diaF=/\bamanh[ãa]\b/.test(normalizedQuestion)?addDaysISO(hojeISO,1):(semanaF.length===1?semanaF[0]:hojeISO)
+   // v29.404.0 — caso Caue (08/12/2026, 17h07, feriado aberto até 17h): no meio do agendamento de quinta 10/12 ele
+   // respondeu só "17:45" e ouviu "Hoje o atendimento vai até as 17h" — sem dia na frase, a régua era a de HOJE.
+   // Sem dia escrito, vale o dia que a conversa já escolheu.
+   const diaConversaF=typeof next.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(next.date)&&next.date>=hojeISO?next.date:hojeISO
+   const diaF=/\bamanh[ãa]\b/.test(normalizedQuestion)?addDaysISO(hojeISO,1):(semanaF.length===1?semanaF[0]:(/\bhoje\b/.test(normalizedQuestion)?hojeISO:diaConversaF))
    const wdF=new Date(diaF+'T12:00:00-03:00').getUTCDay()
    // Dia que não abre (domingo/segunda) sem outro dia citado: vale a regra de terça a sexta.
    const sabado=wdF===6
    // v29.392.0: dia esticado pelo Juliano (closing_rule) usa o fechamento do dia, não o 19h/15h fixo.
    const fimPadraoF=sabado?17*60:20*60
-   const fimF=wdF>=2?await fechamentoDoDiaMin(supabase,diaF):fimPadraoF
+   const fimF=wdF>=2||DIAS_EXTRAS.has(diaF)?await fechamentoDoDiaMin(supabase,diaF):fimPadraoF
    const esticadoF=fimF!==fimPadraoF
    const limiteF=`${String(Math.floor(fimF/60)).padStart(2,'0')}:${String(fimF%60).padStart(2,'0')}`
    if(horaPedida>=limiteF){

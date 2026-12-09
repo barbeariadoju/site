@@ -1,6 +1,44 @@
+## 29.404.0 — Revisão da JuIA de 05 a 09/12: quem atende, dia extra, sinal de cliente da casa, grupo (09/12)
+
+**O que mudou** (`ju-ia-site`, `_shared/quem-atende.ts`, migração 232)
+- **Quem atende / "com o Juliano"** (casos Caue, 08/12, e Douglas, 09/12): "Não tem com o Juliano?" agora traz só os
+  horários do Juliano naquele dia (ter-sex até 16h30, sábado até 12h); "Quem vai me atender?" responde o profissional do
+  horário. Quem responde ao aviso do parceiro aceitando o Dwight ("vamos seguir com o Dwight", "não quero remarcar")
+  tem o horário mantido — antes abria uma remarcação que dizia que o próprio horário dele "não está disponível".
+- **Dia extra** (caso Alfredo, segunda 07/12): a leitura do dia pedido usava o dia da semana cru e respondeu "Hoje a
+  barbearia não abre" numa segunda aberta em `dias_extras`. Agora usa `naoAbrePelaSemana` (que lê a tabela).
+- **Fechamento do dia da conversa** (caso Caue, 08/12): "17:45" no meio do agendamento de quinta ouviu "Hoje o
+  atendimento vai até as 17h" (o feriado). Sem dia na frase, vale o dia que a conversa já escolheu.
+- **Sinal automático não vale para cliente da casa** (caso Felipe, 08/12): `sinal_cancelamentos_ativo` ignora os dois
+  cancelamentos quando o cliente já foi atendido aqui pelo menos uma vez. Falta continua contando para todos; o sinal
+  fixo (lista manual) continua valendo sempre.
+- **Grupo** (caso Pedro, 09/12): "eu e mais 3 amigos pra fazer luzes" virou uma reserva de Luzes. Grupo de 3+ pessoas,
+  ou química para 2+, vai para o Juliano com frase própria, sem reserva.
+- **"barbar"/"barbear"** (caso Henrique, 05/12): "fazer a barbar e o pezinho" reservou só o Pezinho (R$ 20).
+- **Expediente** (caso Valdeniz, 05/12): "Qual o seu horário de atendimento?" e "De sábado vc trabalha?" levavam lista
+  de horários livres; agora a resposta começa pelo expediente.
+- Frase própria dos recados (retoque, pagar depois, grupo, química) não é mais trocada pelo "Claro. Vou avisar o Juliano"
+  genérico no fechamento do handoff.
+
+**Por quê**
+- Revisão das conversas de 05/12 à tarde até 09/12 (~690 mensagens). O Juliano entrou na mão em Caue, Douglas, Alfredo,
+  Felipe (devolveu o sinal) e Pedro.
+
+**Decidido contra o óbvio**
+- No sinal, não mudei o prazo das 24 h (o Felipe desmarcou com 15 e 17 h): o Juliano disse que a regra "é pra quem não é
+  cliente"; mexer no prazo afrouxaria também para quem nunca veio.
+- "Barba" sem nome continua virando Barba Express (regra de 13/10, caso Cauã) — o caso Caue não é erro por isso.
+- Quinta 10/12 o Juliano sai ao meio-dia (Polícia Federal) e a escala não sabe disso: a JuIA ainda ofereceria horário
+  dele até 16h30 nesse dia se alguém pedir "com o Juliano". Fica para ele bloquear a tarde, se quiser.
+
+**Testes**: `npm test` verde: 467 unit + 98 e2e (1 e2e instável de rota passou na repetição); simulador 451 ok, 1 falha (170c, depende
+do horário do dia, igual no main sem a mudança); cenários novos 180-186.
+**NO AR** (09/12): migração 232 via `apply_migration`; `ju-ia-site` via CLI, `verify_jwt=true` (POST sem token = 401).
+
 ## 29.403.1 — Dia extra aberto vem selecionado na agenda (07/12)
 
 Na segunda extra de 07/12, quem chegava pelo SMS da campanha via a **terça** já marcada: a data inicial era escolhida antes de a lista de dias extras (`dias_abertos_extra`) chegar do banco, então a segunda contava como fechada. A faixa de dias era desenhada depois, já com a lista, e mostrava a segunda sem seleção. Agora a escolha da data inicial espera essa lista (`agenda-v15.js`).
+
 
 ## 29.403.0 — Dia aberto fora da escala: segunda 07/12 e feriado de 08/12 com o Dwight (05/12)
 
