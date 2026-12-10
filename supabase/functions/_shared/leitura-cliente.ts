@@ -139,7 +139,8 @@ export const escolheAvisoDaOferta = (q: string): boolean => {
 // já lê o que importa.
 // ---------------------------------------------------------------------------------------------
 export const falaDoProprioExpediente = (q: string): boolean => {
-  const t = String(q || '')
+  // v29.405.1 — caso João (09/12/2026): "não precisa mais nenhum trabalho adicional" é serviço a mais, não o emprego dele.
+  const t = String(q || '').replace(/\b(trabalhos?|servicos?)\s+(adiciona(l|is)|extras?|a mais)\b/g, ' ')
   if (!/\b(trabalh\w*|expediente|plantao|plantoes|turno|escala|to de servico|estou de servico)\b/.test(t)) return false
   if (/\?/.test(t) || /\b(tem|teria|consegue|conseguiria|da pra|pode|poderia|encaixa)\b[^.!\n]{0,30}\b(horario|vaga|encaix|depois|antes|atender)\b/.test(t)) return false
   return true

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto, avisoDeChegada, aceitaAvisoDeVaga,
   horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino,
-  tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa,
+  tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, falaDoProprioExpediente,
 } from '../../supabase/functions/_shared/leitura-cliente.ts';
 import { primeiroNome } from '../../supabase/functions/_shared/primeiro-nome.ts';
 
@@ -389,5 +389,12 @@ describe('retorno depois do atendimento (caso Augusto, 01/12)', () => {
   it('"Falar com um atendente" é pedido de gente', () => {
     expect(pedeFalarComJuliano('falar com um atendente')).toBe(true);
     expect(pedeFalarComJuliano('quero falar com uma pessoa')).toBe(true);
+  });
+});
+
+describe('falaDoProprioExpediente (caso João, 09/12)', () => {
+  it('"trabalho adicional" é serviço a mais, não o emprego', () => {
+    expect(falaDoProprioExpediente('nao precisa mais nenhum trabalho adicional nao, agradeco')).toBe(false);
+    expect(falaDoProprioExpediente('trabalho das 6 da manha as 6 da tarde')).toBe(true);
   });
 });

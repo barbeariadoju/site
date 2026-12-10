@@ -1,3 +1,21 @@
+## 29.405.1 — Revisão da JuIA de 09/12 à tarde e manhã de 10/12: reserva duplicada e "trabalho adicional" (10/12)
+
+**O que mudou** (migração 234, `ju-ia-site`, `_shared/leitura-cliente.ts`)
+- **Reserva gravada duas vezes**: o cliente de sexta 11/12 às 9h tinha duas reservas idênticas (criadas a 20 milésimos uma
+  da outra em 08/12, nenhuma pelo WhatsApp) e recebeu o lembrete duas vezes. A cópia foi apagada, e um índice único recusa
+  a segunda reserva ativa no mesmo telefone, dia e horário. Encaixe de outra pessoa no mesmo horário continua possível.
+- **Caso João (09/12, 14h35)**: "não precisa mais nenhum trabalho adicional", logo depois de reservar, ouviu "quando quiser
+  dar um trato no visual, é só me chamar" (soava como se ele não tivesse horário). Quem tem horário ouve "Combinado, fica
+  assim. Te espero hoje às 18:35". E "trabalho adicional/extra" deixou de ser lido como o cliente falando do emprego dele
+  (no simulador, isso jogava a conversa para "Qual dia fica melhor pra você?").
+
+**Por quê**
+- Revisão das conversas de 09/12 a partir das 11h até 10/12 às 9h20 (~190 mensagens, 21 conversas).
+
+**Decidido contra o óbvio**
+- A cópia da reserva foi APAGADA, não cancelada: cancelar mandaria aviso ao cliente, e apagar uma reserva confirmada não
+  entra em `cancelamentos_arquivados`, então não conta contra ele no sinal.
+
 ## 29.405.0 — Horário novo no Google e no site (20h/17h) e troca de escala do dia (10/12)
 
 **O que mudou** (perfil do Google, 70 páginas, `booking-format.js`, `agenda-v15.js`, `ju-ia-site`, `_shared/quem-atende.ts`, migração 233)

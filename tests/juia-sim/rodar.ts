@@ -2478,5 +2478,14 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     contexto: ctxCliente('Valdeniz Teste'), vagas: { [dia1]: ['08:30', '10:30', '12:30'] } })
   checar('186 pergunta de expediente leva o expediente', /terça a sexta, das 8h30 às 20h/.test(r.reply), r.reply)
 }
+// 187. v29.405.1 — caso João (09/12/2026): depois de reservar, "não precisa mais nenhum trabalho adicional" ouviu
+// "quando quiser dar um trato no visual, é só me chamar" (soava como se não tivesse horário).
+{
+  const hist = [{ role: 'assistant', content: 'Reservado! João, hoje às 18:35: Barba Express + Corte de cabelo (R$ 85,00). Nesse horário quem te atende é o Dwight, barbeiro parceiro da casa.' }]
+  const futuros = [{ id: 'b187', booking_date: hoje, start_time: '18:35:00', service_name: 'Corte de cabelo + Barba Express', status: 'confirmed' }]
+  const r = await turno({ msg: 'não precisa mais nenhum trabalho adicional não, agradeço', state: {}, history: hist, ai: { intent: 'other', reply: 'Tranquilo!', updates: {} },
+    contexto: ctxCliente('João Teste'), futuros, vagas: {} })
+  checar('187 quem tem horário e recusa adicional ouve que fica assim', /fica assim/.test(r.reply) && /18:35/.test(r.reply) && !/dar um trato/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
