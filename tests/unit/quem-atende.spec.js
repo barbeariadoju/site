@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { julianoAtende, pedeJuliano, perguntaQuemAtende, mantemComParceiro } from '../../supabase/functions/_shared/quem-atende.ts';
+import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mantemComParceiro } from '../../supabase/functions/_shared/quem-atende.ts';
 
 // v29.404.0 — casos Caue (08/12) e Douglas (09/12). Textos já normalizados (sem acento, minúsculos).
 
@@ -28,5 +28,14 @@ describe('quem atende', () => {
     expect(mantemComParceiro('eu nao quero remarcar, vou seguir da forma que esta.')).toBe(true);
     expect(mantemComParceiro('pode ser com ele sim')).toBe(true);
     expect(mantemComParceiro('prefiro com voce')).toBe(false);
+  });
+  it('troca de escala do dia (v29.405.0, 10/12: Juliano sai ao meio-dia)', () => {
+    setExcecoesEscala([{ dia: '2026-12-10', ini: '12:00', fim: '20:00', juliano: false }]);
+    expect(julianoAtende('2026-12-10', '11:30')).toBe(true);
+    expect(julianoAtende('2026-12-10', '12:00')).toBe(false);
+    expect(julianoAtende('2026-12-10', '15:00')).toBe(false);
+    expect(julianoAtende('2026-12-11', '15:00')).toBe(true); // sexta segue a escala
+    setExcecoesEscala([]);
+    expect(julianoAtende('2026-12-10', '15:00')).toBe(true);
   });
 });

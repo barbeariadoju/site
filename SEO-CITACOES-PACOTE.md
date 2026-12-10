@@ -49,11 +49,11 @@ ordem, não coloque o CEP em campo de complemento.
 | Dia | Horário |
 |---|---|
 | Segunda | Fechado |
-| Terça | 08:30 – 19:00 |
-| Quarta | 08:30 – 19:00 |
-| Quinta | 08:30 – 19:00 |
-| Sexta | 08:30 – 19:00 |
-| Sábado | 08:30 – 15:00 |
+| Terça | 08:30 – 20:00 |
+| Quarta | 08:30 – 20:00 |
+| Quinta | 08:30 – 20:00 |
+| Sexta | 08:30 – 20:00 |
+| Sábado | 08:30 – 17:00 |
 | Domingo | Fechado |
 
 Feriados: fechado (marcar como "fechado em feriados" onde o diretório perguntar).
@@ -67,7 +67,7 @@ Barbearia no Centro de Bragança Paulista com hora marcada e atendimento individ
 ### Descrição longa (até 750 caracteres)
 
 ```
-A Barbearia do Ju fica na Rua Dr. Antônio da Cruz, 482, no Centro de Bragança Paulista. O atendimento é com hora marcada e individual: um barbeiro, um cliente por vez, sem fila. Quem atende é o Juliano, farmacêutico e barbeiro — orientação criteriosa sobre pele, couro cabeludo e produtos. Serviços: corte masculino e infantil, barba na navalha com toalha quente, Barboterapia com vaporizador de ozônio, Barba Express na máquina, sobrancelha, pigmentação, luzes e platinado. Café por conta da casa, Wi-Fi e ambiente climatizado. Nota 5,0 no Google. Terça a sexta, 8h30 às 19h; sábado, 8h30 às 15h. Agende em barbeariadoju.com.br ou pelo WhatsApp (11) 96707-3038.
+A Barbearia do Ju fica na Rua Dr. Antônio da Cruz, 482, no Centro de Bragança Paulista. O atendimento é com hora marcada e individual: um barbeiro, um cliente por vez, sem fila. Quem atende é o Juliano, farmacêutico e barbeiro — orientação criteriosa sobre pele, couro cabeludo e produtos. Serviços: corte masculino e infantil, barba na navalha com toalha quente, Barboterapia com vaporizador de ozônio, Barba Express na máquina, sobrancelha, pigmentação, luzes e platinado. Café por conta da casa, Wi-Fi e ambiente climatizado. Nota 5,0 no Google. Terça a sexta, 8h30 às 20h; sábado, 8h30 às 17h. Agende em barbeariadoju.com.br ou pelo WhatsApp (11) 96707-3038.
 ```
 
 Palavras que NÃO entram em nenhuma descrição (regra da casa): "premium", "de luxo",
@@ -170,7 +170,7 @@ Endereço: Rua Dr. Antônio da Cruz, 482 – Centro – Bragança Paulista/SP �
 Telefone/WhatsApp: (11) 96707-3038
 Site: https://www.barbeariadoju.com.br/?utm_source=guiadebraganca&utm_medium=citation&utm_campaign=citacoes-locais
 Instagram: @barbeariadoju_
-Horário: terça a sexta, 8h30 às 19h; sábado, 8h30 às 15h; domingo e segunda fechado
+Horário: terça a sexta, 8h30 às 20h; sábado, 8h30 às 17h; domingo e segunda fechado
 Descrição: [descrição longa acima]
 Fotos: as 5 do pacote + logo
 ```

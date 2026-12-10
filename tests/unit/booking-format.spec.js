@@ -78,9 +78,9 @@ describe('dayOfWeek / isOpenDay / closingMinutes', () => {
     expect(nextOpenDay('2026-12-05')).toBe('2026-12-07');
   });
 
-  it('sabado fecha as 15h, resto da semana as 19h', () => {
-    expect(closingMinutes('2026-08-01')).toBe(15 * 60); // sabado
-    expect(closingMinutes('2026-07-28')).toBe(19 * 60); // terca
+  it('ultimo termino: sabado 17h, resto da semana 20h', () => {
+    expect(closingMinutes('2026-08-01')).toBe(17 * 60); // sabado
+    expect(closingMinutes('2026-07-28')).toBe(20 * 60); // terca
   });
 });
 

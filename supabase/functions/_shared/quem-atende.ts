@@ -10,8 +10,17 @@
 
 const min = (hhmm: string) => Number(String(hhmm).slice(0, 2)) * 60 + Number(String(hhmm).slice(3, 5))
 
+// v29.405.0: troca de escala num dia comum (escala_excecoes; 10/12 o Juliano saiu ao meio-dia). A function carrega a
+// lista pelo RPC escala_excecoes_futuras e passa aqui; a exceção manda sobre a escala semanal naquela faixa.
+export type ExcecaoEscala = { dia: string; ini: string; fim: string; juliano: boolean }
+let EXCECOES: ExcecaoEscala[] = []
+export const setExcecoesEscala = (lista: ExcecaoEscala[]) => { EXCECOES = Array.isArray(lista) ? lista : [] }
+
 /** O Juliano atende neste início de horário? (fora da escala dele = parceiro) */
 export const julianoAtende = (iso: string, hhmm: string) => {
+  const dia = String(iso).slice(0, 10)
+  const ex = EXCECOES.find((e) => e.dia === dia && min(hhmm) >= min(e.ini) && min(hhmm) < min(e.fim))
+  if (ex) return ex.juliano
   const wd = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).getUTCDay()
   if (wd < 2) return false
   const t = min(hhmm)

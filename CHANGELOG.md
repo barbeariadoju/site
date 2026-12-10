@@ -1,3 +1,23 @@
+## 29.405.0 — Horário novo no Google e no site (20h/17h) e troca de escala do dia (10/12)
+
+**O que mudou** (perfil do Google, 70 páginas, `booking-format.js`, `agenda-v15.js`, `ju-ia-site`, `_shared/quem-atende.ts`, migração 233)
+- **Perfil do Google**: terça a sexta 8h30–20h, sábado 8h30–17h (era 19h/15h). Pedido do Juliano em 10/12, depois da
+  medição do Maps. O Google marcou como edição em revisão.
+- **Site**: mesmo horário no rodapé de todas as páginas, no schema (`openingHours`), nas perguntas frequentes, no `llms.txt`
+  e no roteiro de citações. A regra que escolhe "hoje ou o próximo dia" no agendamento passou a usar o último término real
+  (20h/17h, a `closing_rule` do banco) em vez de 19h/15h + 60 min.
+- **Troca de escala num dia comum** (`escala_excecoes`): "todos os atendimentos que surgirem a partir de 12:00 [hoje] é do
+  Dwight". O `dias_extras` só abre dia fechado inteiro; a tabela nova diz quem atende numa faixa de um dia e manda sobre a
+  escala semanal em `professional_for_slot`. A JuIA lê a mesma lista: não oferece o Juliano nessa faixa e cita a troca no
+  prompt. Primeira linha: 10/12, 12h–20h, Dwight.
+
+**Por quê**
+- O Google dizia que a barbearia fechava às 19h com a agenda aberta até 20h: cliente da noite via "fechado" no Maps.
+
+**Decidido contra o óbvio**
+- A linha do `SEO-CITACOES-PACOTE.md` sobre a foto da fachada com a placa "correta" ficou como está: fala da placa da
+  foto, não do horário de hoje. O texto do Clube ("das 9h às 19h") é o horário do disparo, não do atendimento.
+
 ## 29.404.0 — Revisão da JuIA de 05 a 09/12: quem atende, dia extra, sinal de cliente da casa, grupo (09/12)
 
 **O que mudou** (`ju-ia-site`, `_shared/quem-atende.ts`, migração 232)

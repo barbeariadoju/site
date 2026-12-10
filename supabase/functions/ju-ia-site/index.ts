@@ -19,12 +19,13 @@ import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { textoClubeExplica } from '../_shared/clube-regras.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
-import { julianoAtende, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
+import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 // v29.403.0 (pedido do Juliano, 05/12/2026: segunda 07/12 e feriado de 08/12 abertos com o Dwight): dia aberto fora da
 // escala vem da tabela dias_extras (RPC dias_abertos_extra), carregada no início de cada conversa. Domingo/segunda só
 // são "não abre" quando NÃO estão nessa lista.
 let DIAS_EXTRAS=new Set<string>()
+let ESCALA_EXC:any[]=[] // v29.405.0: troca de escala num dia comum (escala_excecoes)
 const naoAbrePelaSemana=(iso:string)=>{const wd=new Date(iso+'T12:00:00-03:00').getUTCDay();return (wd===0||wd===1)&&!DIAS_EXTRAS.has(iso)}
 // v29.190.0 — caso 12/09 18h41 (sábado à noite): "ele está atendendo na cadeira" com a barbearia
 // fechada. Mesma régua do webhook (naCadeira): terça a sábado, 8h30 às 16h30, sábado até 12h (v29.397.0: depois é o Dwight na cadeira).
@@ -860,6 +861,7 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return respond({error:'Método não permitido.'},405)
  const body=await req.json().catch(()=>({}))
  try{const sbx=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:dx}=await sbx.rpc('dias_abertos_extra');DIAS_EXTRAS=new Set((dx||[]).map((x:any)=>String(x.dia).slice(0,10)))}catch(e){console.error('[ju-ia-site] dias_abertos_extra',e)}
+ try{const sbe=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:ex}=await sbe.rpc('escala_excecoes_futuras');ESCALA_EXC=ex||[];setExcecoesEscala((ex||[]).map((x:any)=>({dia:String(x.dia).slice(0,10),ini:String(x.start_time).slice(0,5),fim:String(x.end_time).slice(0,5),juliano:!!x.is_owner})))}catch(e){console.error('[ju-ia-site] escala_excecoes_futuras',e)}
  // v29.142.0 — quem chama é o próprio backend? (JWT com role service_role, ou a mesma chave do
  // env — é como o whatsapp-webhook e a chamada interna da segunda parte chamam). Define o teto
  // diário e se verified_phone vale. A anon do site nunca passa aqui.
@@ -1392,7 +1394,7 @@ Serviços:
 ${catalog}
 Produtos:
 ${productCatalog}
-Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.${diasExtrasPrompt.length?` Dias ABERTOS EXCEPCIONALMENTE (valem mais que "domingo e segunda fechado", que feriado e que a regra da Equipe): nesses dias a barbearia atende normalmente a partir das 8h30, o último atendimento termina até o horário indicado, e quem atende o dia inteiro é o Dwight. Ofereça esses dias normalmente; quem fizer questão do Juliano ganha outro dia. ${JSON.stringify(diasExtrasPrompt)}.`:''}${esticados.length?` Dias em que o Juliano ESTICOU o expediente (vale mais que o horário de funcionamento padrão: nesses dias aceite e ofereça pedidos até o horário indicado, inclusive no sábado): ${JSON.stringify(esticados)}.`:''}`,
+Hoje: ${today()}. Saudação correta agora: ${greetingNow()}. Primeira mensagem desta conversa: ${isFirstMessage}. Estado: ${JSON.stringify(state)}. Contexto conhecido do cliente: ${JSON.stringify(context)}. Agendamentos futuros já confirmados desse telefone: ${JSON.stringify(upcomingBookings)}.${bookingsEmAndamento.length?` Horário de HOJE desse telefone que já começou (o cliente está a caminho, atrasado ou na cadeira; esse horário é DELE, nunca diga que foi reservado por outro): ${JSON.stringify(bookingsEmAndamento)}.`:''} Dias excepcionalmente fechados nas próximas semanas: ${closures.length?JSON.stringify(closures):'nenhum'}.${diasExtrasPrompt.length?` Dias ABERTOS EXCEPCIONALMENTE (valem mais que "domingo e segunda fechado", que feriado e que a regra da Equipe): nesses dias a barbearia atende normalmente a partir das 8h30, o último atendimento termina até o horário indicado, e quem atende o dia inteiro é o Dwight. Ofereça esses dias normalmente; quem fizer questão do Juliano ganha outro dia. ${JSON.stringify(diasExtrasPrompt)}.`:''}${ESCALA_EXC.length?` TROCA DE ESCALA (vale mais que a regra da Equipe): ${JSON.stringify(ESCALA_EXC.map((x:any)=>({data:formatDateBR(String(x.dia).slice(0,10)),das:String(x.start_time).slice(0,5),ate:String(x.end_time).slice(0,5),quem_atende:x.nome})))}. Nessas faixas quem atende é o indicado; não prometa o Juliano ali.`:''}${esticados.length?` Dias em que o Juliano ESTICOU o expediente (vale mais que o horário de funcionamento padrão: nesses dias aceite e ofereça pedidos até o horário indicado, inclusive no sábado): ${JSON.stringify(esticados)}.`:''}`,
 ...(campaigns?[`# CAMPANHA EM ANDAMENTO (contexto interno, não é tabela de preços)
 ${campaigns}
 - Use só como contexto: se o cliente perguntar de promoção ou data comemorativa, responda com o que está escrito acima, sem inventar desconto, brinde, preço ou condição. No máximo uma menção na conversa, e só quando encaixar.`]:[]),
