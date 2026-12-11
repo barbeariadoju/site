@@ -2487,5 +2487,27 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     contexto: ctxCliente('João Teste'), futuros, vagas: {} })
   checar('187 quem tem horário e recusa adicional ouve que fica assim', /fica assim/.test(r.reply) && /18:35/.test(r.reply) && !/dar um trato/.test(r.reply), r.reply)
 }
+// 188. v29.406.0 — caso Paulo (10/12/2026, 13h56): "Consigo marcar hoje às 16h 30?" ouviu "Hoje às 16:00 já está
+//      ocupado". Espaço entre o h e os minutos fazia a hora perder os minutos.
+{
+  const st = { date: hoje, services: ['Corte de cabelo'], name: 'Paulo Teste' }
+  const r = await turno({ msg: 'Consigo marcar hoje às 16h 30?', state: st, history: [], ai: { intent: 'availability', reply: 'Vou ver.', updates: {} },
+    contexto: ctxCliente('Paulo Teste'), vagas: { [hoje]: ['16:30', '17:00'] } })
+  checar('188 "16h 30" é 16:30, não 16:00', r.state?.time === '16:30' && !/16:00/.test(r.reply), { reply: r.reply, time: r.state?.time })
+}
+// 189. v29.406.0 — caso Valdir (10/12/2026, 15h12): à pergunta "É corte ou corte + barba?" respondeu "Vou às 17:00 1- corte"
+//      e ouviu "Me diz o serviço"; depois "1" ouviu "Obrigado! Se precisar..." e a reserva não saiu.
+{
+  const hist = [{ role: 'assistant', content: 'Hoje às 17:00. É corte ou corte + barba?\n*1* — Corte\n*2* — Corte + barba\n*3* — Só a barba' }]
+  const st = { date: hoje, time: '17:00', name: 'Valdir Teste', pending_service_pick: { at: new Date().toISOString() }, last_question: { kind: 'service_pick', at: new Date().toISOString(), reply: 'É corte ou corte + barba?' } }
+  const r = await turno({ msg: 'Vou às 17:00 1- corte', state: st, history: hist, ai: { intent: 'book', reply: 'Vamos marcar! Me diz o serviço que eu já deixo reservado pra você.', updates: { time: '17:00' } },
+    contexto: ctxCliente('Valdir Teste'), vagas: { [hoje]: ['17:00', '17:40'] } })
+  checar('189a "1- corte" na lista reserva o Corte de cabelo', r.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args?.p_service_name === 'Corte de cabelo' && !/me diz o serviço/i.test(r.reply), r.reply)
+  const st2 = { date: hoje, time: '17:00', name: 'Valdir Teste' }
+  const r2 = await turno({ msg: 'Vou às 17:00', state: st2, history: hist, ai: { intent: 'book', reply: 'Vamos marcar! Me diz o serviço que eu já deixo reservado pra você.', updates: {} }, contexto: ctxCliente('Valdir Teste'), vagas: { [hoje]: ['17:00', '17:40'] } })
+  checar('189b "me diz o serviço" sai como a lista numerada e fica anotada', /\*1\* — Corte/.test(r2.reply) && Boolean(r2.state?.pending_service_pick), { reply: r2.reply, pend: r2.state?.pending_service_pick })
+  const r3 = await turno({ msg: '1', state: r2.state, history: [...hist, { role: 'assistant', content: r2.reply }], ai: { intent: 'book', reply: 'Ok', updates: {} }, contexto: ctxCliente('Valdir Teste'), vagas: { [hoje]: ['17:00', '17:40'] } })
+  checar('189c o "1" seguinte reserva o corte', r3.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args?.p_service_name === 'Corte de cabelo', r3.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

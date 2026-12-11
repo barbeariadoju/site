@@ -1,3 +1,29 @@
+## 29.406.0 — Auditoria semanal dos recebimentos e revisão da JuIA de 10/12 (11/12)
+
+**O que mudou** (migração 235, `ju-ia-site`, simulador)
+- **Auditoria dos recebimentos** (pedido do Juliano): toda semana, de segunda a sábado, o que foi concluído na agenda é
+  conferido contra o que entrou de fato. `auditoria_recebimentos(início, fim)` calcula o esperado por meio (débito, crédito,
+  Pix, dinheiro), por dia e atendimento por atendimento, com a mesma conta do cupom (prêmio de fidelidade, desconto, cortesia,
+  crédito pago antes, Clube, vale-presente). O sinal por Pix sai do dia do atendimento e entra no dia em que foi confirmado; a
+  caixinha vem separada (não é faturamento, mas aparece no extrato). Lista também as cobranças do Clube, os vales e o caixa
+  entregue pelo parceiro. `auditoria_semanal` guarda cada semana conferida: esperado, extratos, dinheiro contado, diferenças e
+  veredito. O Juliano sobe os PDFs (maquininha PagBank e conta do Pix) na conversa e o Claude confere.
+- **Caso Paulo (10/12, 13h56)**: "Consigo marcar hoje às 16h 30?" ouviu "Hoje às 16:00 já está ocupado". O espaço entre o h e
+  os minutos fazia a hora perder os minutos. "16h 30" agora é 16:30.
+- **Caso Valdir (10/12, 15h12)**: à pergunta "É corte ou corte + barba?" respondeu "Vou às 17:00 1- corte" e ouviu "Me diz o
+  serviço"; o "1" seguinte ouviu "Obrigado! Se precisar de horário…", e o Juliano teve de reservar à mão. O número com o rótulo
+  junto ("1- corte") vale como a escolha, e quando só falta o serviço a pergunta sai como a lista numerada, anotada como aberta.
+
+**Por quê**
+- Revisão das conversas de 10/12 às 9h20 até 11/12 às 9h (~260 mensagens, 26 conversas). Uma ficou sem resposta (pedido do
+  site às 22h06, DDD 21) e foi respondida pela manhã.
+
+**Decidido contra o óbvio**
+- Os extratos NÃO entram no repositório (ele é público): ficam na pasta local "Barbearia do Ju - Auditoria", uma subpasta por
+  semana. No banco fica só o que foi lido deles (totais por dia e diferenças).
+- Não houve tela nova no painel: a conferência é feita na conversa, a partir dos PDFs. Tela só se a rotina pedir.
+- O simulador tem 7 cenários que falham às sextas (dependem de "amanhã" não ser sábado); falhavam igual antes desta versão.
+
 ## 29.405.1 — Revisão da JuIA de 09/12 à tarde e manhã de 10/12: reserva duplicada e "trabalho adicional" (10/12)
 
 **O que mudou** (migração 234, `ju-ia-site`, `_shared/leitura-cliente.ts`)

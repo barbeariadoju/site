@@ -458,7 +458,9 @@ const extractRequestedTimeCru=(text='')=>{
  // separador. E hora "00" sem minutos nunca é pedido de ninguém: o fallback exige 1-23.
  const dotted=String(text).match(/(?:(?:^|\s)[aà]s\s*([01]?\d|2[0-3])[.,]([0-5]\d)(?!\d))|(?:(?:^|\D)([01]?\d|2[0-3])[.,]([0-5]\d)\s*(?:h\b|hs\b|hrs?\b|horas?\b))/i)
  if(dotted){const h=dotted[1]??dotted[3];const m=dotted[2]??dotted[4];return `${String(Number(h)).padStart(2,'0')}:${m}`}
- const match=String(text).match(/(?:^|\D)([01]?\d|2[0-3])(?:[:hH;])([0-5]\d)(?:\D|$)/)
+ // v29.406.0 — caso Paulo (10/12/2026, 13h56): "hoje às 16h 30?" virou 16:00 ("16:00 já está ocupado"): o espaço
+ // entre o h e os minutos fazia cair no fallback de hora cheia. "16h 30" e "16 h 30" são 16:30; "9h 20 dias" não.
+ const match=String(text).match(/(?:^|\D)([01]?\d|2[0-3])(?:[:;]|\s*[hH]\s*)([0-5]\d)(?!\s*dias?\b)(?:\D|$)/)
  if(match)return `${String(Number(match[1])).padStart(2,'0')}:${match[2]}`
  // v28.31.5: "às 9h"/"19h" (hora sem minutos, jeito mais comum de falar horário no
  // Brasil) não casava — o regex acima exige os minutos depois do h. Fallback: hora
@@ -948,9 +950,23 @@ Deno.serve(async req=>{
   // seguido de complemento é UM pedido só: "Quero Corte de cabelo com sobrancelha e quanto?".
   const numMaisResto=String(message).trim().match(/^([1-9])[\s!.,]*\n+([\s\S]+)$/)
   const complemento=(numMaisResto?numMaisResto[2]:restoDaMensagem).trim()
-  const numero=numMaisResto?numMaisResto[1]:message
+  let numero=numMaisResto?numMaisResto[1]:message
   servicoEscolhidoNaLista=servicoDaResposta(normalize(numero))
-  if(servicoEscolhidoNaLista&&complemento&&/\b(com|mais|e|tambem|junto)\b|\?|quanto|valor|preco/.test(normalize(complemento))){
+  // v29.406.0 — caso Valdir (10/12/2026, 15h12): "Vou às 17:00 1- corte" ouviu "Me diz o serviço". Número da lista
+  // com o rótulo junto ("1- corte", "2 - corte + barba", "1) corte") no fim da frase é a escolha; o resto segue.
+  if(!servicoEscolhidoNaLista&&!numMaisResto){
+   const nm=normalize(message).match(/(?:^|\s)([1-3])\s*[-–—).:]\s*([a-z +]{3,30})[\s!.,]*$/)
+   const porNumero=nm?servicoDaResposta(nm[1]):''
+   const porRotulo=nm?servicoDaResposta(nm[2]):''
+   if(porNumero&&(!porRotulo||porRotulo===porNumero)){
+    servicoEscolhidoNaLista=porNumero
+    const antes=normalize(message).slice(0,nm!.index).trim()
+    message=antes?`Quero ${porNumero}, ${antes}`:`Quero ${porNumero}`
+    numero=''
+   }
+  }
+  if(!numero){/* v29.406.0: a mensagem já foi montada acima ("Quero X, vou as 17:00") */}
+  else if(servicoEscolhidoNaLista&&complemento&&/\b(com|mais|e|tambem|junto)\b|\?|quanto|valor|preco/.test(normalize(complemento))){
    message=`Quero ${servicoEscolhidoNaLista} ${complemento}`
    restoDaMensagem=''
   }else if(servicoEscolhidoNaLista)message=`Quero ${servicoEscolhidoNaLista}`
@@ -6291,6 +6307,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     }
    }
   }
+  // v29.406.0 — caso Valdir (10/12/2026, 15h13): o modelo respondeu "Vamos marcar! Me diz o serviço que eu já deixo
+  // reservado" e o "1" seguinte ouviu "Obrigado! Se precisar de horário…": pedir o serviço em texto livre não deixava
+  // marca no estado. Sem serviço escolhido, a pergunta do serviço é sempre a lista numerada, anotada como aberta.
+  if(!state?.completed&&!(Array.isArray(next.services)&&next.services.length)&&/me diz (?:o|qual) servi[cç]o|qual (?:vai ser o )?servi[cç]o\b/i.test(String(reply||''))){
+   next.pending_service_pick={at:new Date().toISOString()}
+   reply=perguntaQualServico()
+   actions=OPCOES_SERVICO_CONVITE.map((o)=>({label:`${o.numero} — ${o.nome}`,message:String(o.numero)}))
+  }
   // v29.373.0 — TRAVA DO HORÁRIO (caso Clau, 21/11/2026, 12h23): a JuIA ofereceu "na terça (24/11) tenho 09:35,
   // 12:15, 15:15 ou 18:00", a cliente respondeu "1 horário pode ser o outro eu agendo depois" (falava de UMA pessoa
   // HOJE) e saiu "Reservado! terça às 13:00" — horário que não apareceu em lugar nenhum da conversa. Horário novo
@@ -6316,7 +6340,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   if(intent==='book'){
   if(next.name&&!nomeDeVerdade(next.name))next.name=null // v29.352.0 (caso "Z")
   const missing=[];if(!next.name)missing.push('seu nome');if(!next.phone)missing.push('seu WhatsApp');if(!chosen.length)missing.push('o serviço');if(!next.date)missing.push('a data');if(!next.time)missing.push('o horário')
-  if(missing.length){
+  if(missing.length===1&&missing[0]==='o serviço'){
+   // v29.406.0 — caso Valdir (10/12/2026): só falta o serviço = a lista numerada, anotada como pergunta aberta,
+   // para o "1" seguinte reservar (antes ouvia "Obrigado! Se precisar de horário…").
+   next.pending_service_pick={at:new Date().toISOString()}
+   reply=perguntaQualServico()
+   actions=OPCOES_SERVICO_CONVITE.map((o)=>({label:`${o.numero} — ${o.nome}`,message:String(o.numero)}))
+   intent='other'
+  }
+  else if(missing.length){
    // v29.43.2 (bateria 18/08): "Para concluir, preciso de seu nome, seu WhatsApp, o servico, a
    // data, o horario." e frio e saiu ate pra "CADE VOCES NAO TO CONSEGUINDO MARCAR NADA". Agora
    // acolhe, diz o que falta em portugues de gente e, se o cliente parece frustrado, reconhece.
