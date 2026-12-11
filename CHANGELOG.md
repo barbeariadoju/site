@@ -1,3 +1,17 @@
+## 29.408.0 — Segunda 14/12 aberta com o Dwight só das 14h às 20h (pedido do Juliano, 11/12)
+
+**O que mudou** (dados + `ju-ia-site`)
+- `dias_extras`: segunda 14/12 com o Dwight (fechamento igual ao de terça a sexta: último início 20h10, termina até 20h30).
+- `schedule_blocks`: bloqueio manual 07h–14h no mesmo dia. `dias_extras` não tem hora de abertura, e o bloqueio é o que o
+  `get_available_slots` já respeita: site e JuIA oferecem só de 14h00 a 19h45 (corte de 40 min). Conferido no banco.
+- JuIA: o prompt dos dias extras dizia `abre: '8h30'` fixo, então ela prometeria a manhã de segunda a quem perguntasse
+  o horário. Agora a abertura sai do bloqueio manual que começa antes das 8h30 (o fim dele); sem bloqueio, segue 8h30.
+  **Por que não uma coluna nova em `dias_extras`:** era migração + RPC + site para um caso de uma data; o bloqueio já existia e
+  já era lido pela disponibilidade. Se segunda à tarde virar rotina, aí vale a coluna.
+- Hoje (sexta 11/12, depois das 17h) e sábado 12/12 (a partir das 12h) já eram do Dwight pela escala; as reservas desses
+  horários (Yuri 18h; Pedro, Josué e Márcio no sábado) estavam com ele. Nada mudado.
+- Simulador da JuIA: 450 ok, 8 falhando — os mesmos 8 sem esta mudança (falhas anteriores, não desta versão).
+
 ## 29.407.0 — Último serviço até 20h30 (ter-sex) e 17h30 (sábado); caso Pedro (11/12)
 
 **O que mudou** (migração 237 + `ju-ia-site`)

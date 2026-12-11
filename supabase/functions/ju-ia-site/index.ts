@@ -1244,7 +1244,10 @@ Deno.serve(async req=>{
   return{data:formatDateBR(iso),dia:emDia(iso),atende_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`}
  }))).filter(Boolean)
  // v29.403.0: dias abertos fora da escala (segunda, feriado) — entram no prompt com o fechamento e quem atende.
- const diasExtrasPrompt=(await Promise.all(Array.from(DIAS_EXTRAS).filter(iso=>iso>=today()&&iso<=addDaysISO(today(),21)).sort().map(async(iso)=>{const fim=await fechamentoDoDiaMin(supabase,iso);return{data:formatDateBR(iso),dia:emDia(iso),abre:'8h30',ultimo_termina_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`,quem_atende:'Dwight, o dia inteiro'}})))
+ // v29.408.0: dia extra que só abre à tarde (segunda 14/12, Dwight das 14h) = bloqueio manual que começa antes das 8h30;
+ // o fim dele é a abertura. Antes o prompt dizia "abre 8h30" fixo e a JuIA ia prometer a manhã.
+ const aberturaExtra=async(iso:string)=>{try{const {data:bx}=await supabase.from('schedule_blocks').select('start_time,end_time').eq('block_date',iso).eq('all_day',false).lte('start_time','08:30:00').order('end_time',{ascending:false}).limit(1);const e=String(bx?.[0]?.end_time||'');if(e&&e>'08:30'){const h=+e.slice(0,2),m=+e.slice(3,5);return `${h}h${m?String(m).padStart(2,'0'):''}`}}catch(_){}return '8h30'}
+ const diasExtrasPrompt=(await Promise.all(Array.from(DIAS_EXTRAS).filter(iso=>iso>=today()&&iso<=addDaysISO(today(),21)).sort().map(async(iso)=>{const fim=await fechamentoDoDiaMin(supabase,iso);const abre=await aberturaExtra(iso);return{data:formatDateBR(iso),dia:emDia(iso),abre,ultimo_termina_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`,quem_atende:abre==='8h30'?'Dwight, o dia inteiro':`Dwight, só a partir das ${abre}`}})))
  // v29.247.0 — Abrir/Fechar a barbearia (migração 180): quando o Juliano fechou o dia mais cedo,
  // a agenda de hoje está encerrada mesmo antes das 19h. A JuIA diz só isso — "por hoje a agenda já
  // está encerrada" — e oferece o próximo dia. Nunca "fechou mais cedo" nem o motivo: não é
