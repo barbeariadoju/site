@@ -1,3 +1,25 @@
+## 29.407.0 — Último serviço até 20h30 (ter-sex) e 17h30 (sábado); caso Pedro (11/12)
+
+**O que mudou** (migração 237 + `ju-ia-site`)
+- `closing_rule`: de terça a sexta o último atendimento termina às 20h30 (último início 20h10; antes 20h00/19h40); no
+  sábado às 17h30 (antes 17h00). A escala do Dwight acompanha (16h30–20h30 ter-sex, 12h–17h30 sáb). Na prática, na terça
+  um corte de 40 min passa a poder começar às 19h30 e 19h45 (antes o último era 19h15); no sábado, às 16h50.
+- JuIA: os 8 pontos que tinham 20h/17h fixos (limite do dia, aviso de atendimento estendido, "o atendimento vai até…",
+  horário de funcionamento) passaram para 20h30/17h30.
+- Caso Pedro (10h11): respondeu o convite de retorno com "Bom dia, tudo bem? … Ele chegando aqui, te mando msg, se vc
+  tiver o horário disponível eu subo aí. Obrigado" e ouviu "Consigo te atender hoje sim! … manhã, tarde ou final do dia?".
+  O "?" vinha do "tudo bem?" e o "horário" da condição de quem vai chamar depois. Saudação e "se tiver horário" saem antes
+  de procurar pedido; "te mando msg/mensagem" conta como "te aviso". Agora: "Combinado, fico no aguardo". Simulador 190.
+
+**Por quê**
+- Pedido do Juliano: "assim cabe mais alguns agendamentos, melhora pra todo mundo". O horário que de fato estava vazio é o
+  do fim do dia (depois das 16h30 eram 1,5 atendimentos/dia em novembro).
+
+**Decidido contra o óbvio**
+- O horário público (site, schema e Google) continua 20h/17h por enquanto: muda em dezenas de páginas e no perfil do
+  Google, e fica para o Juliano confirmar. A JuIA já fala 20h30/17h30.
+- Cenário 153a do simulador agora pergunta "depois das 21h": "depois das 20h" deixou de ser depois do fechamento.
+
 ## 29.406.1 — Auditoria cruzada com a câmera; dinheiro conferido no mês (11/12)
 
 **O que mudou** (migração 236)

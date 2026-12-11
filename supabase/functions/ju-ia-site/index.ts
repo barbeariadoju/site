@@ -651,7 +651,7 @@ const findProduct=(name:string)=>products.find(p=>normalize(p.name)===normalize(
 // banco é a de sempre, e o término da exceção quando o dia foi esticado. Sem resposta do banco, o padrão.
 async function fechamentoDoDiaMin(supabase:any,iso:string){
  const sab=new Date(iso+'T12:00:00-03:00').getUTCDay()===6
- const padrao=sab?17*60:20*60 // v29.395.0: com o Dwight, 20h de terça a sexta e 17h no sábado
+ const padrao=sab?17*60+30:20*60+30 // v29.407.0: último serviço termina às 20h30 de terça a sexta e 17h30 no sábado (antes 20h/17h, v29.395.0)
  try{
   const {data}=await supabase.rpc('closing_rule',{p_date:iso})
   const r=Array.isArray(data)?data[0]:data
@@ -1240,7 +1240,7 @@ Deno.serve(async req=>{
   const wd=new Date(iso+'T12:00:00-03:00').getUTCDay()
   if(wd<2||DIAS_EXTRAS.has(iso))return null
   const fim=await fechamentoDoDiaMin(supabase,iso)
-  if(fim===(wd===6?17*60:20*60))return null
+  if(fim===(wd===6?17*60+30:20*60+30))return null
   return{data:formatDateBR(iso),dia:emDia(iso),atende_ate:`${Math.floor(fim/60)}h${fim%60?String(fim%60).padStart(2,'0'):''}`}
  }))).filter(Boolean)
  // v29.403.0: dias abertos fora da escala (segunda, feriado) — entram no prompt com o fechamento e quem atende.
@@ -3483,7 +3483,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      // v28.61.0: push dedicado se o horário remarcado terminar depois do fechamento
      try{
       const rsEndMin=Number(String(rescheduled.start_time).slice(0,2))*60+Number(String(rescheduled.start_time).slice(3,5))+Number(rescheduled.duration_minutes||0)
-      const rsCloseMin=new Date(String(rescheduled.booking_date)+'T12:00:00-03:00').getUTCDay()===6?17*60:20*60
+      const rsCloseMin=new Date(String(rescheduled.booking_date)+'T12:00:00-03:00').getUTCDay()===6?17*60+30:20*60+30
       if(rsEndMin>rsCloseMin&&pushSecret&&supabaseUrl)await fetch(`${supabaseUrl}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecret},body:JSON.stringify({custom:{title:'⏰ Atendimento estendido marcado',body:`${rescheduled.customer_name||''} remarcou para ${formatDateBR(rescheduled.booking_date)} às ${String(rescheduled.start_time).slice(0,5)} (${rescheduled.service_name}) — termina depois do fechamento.`,url:'/admin-agenda.html?app=1',tag:`extended-${rescheduled.id}`}})}).catch(()=>{})
      }catch(extErr){console.error('[ju-ia-site] push estendido remarcacao',extErr)}
      next.pending_reschedule_booking_id=null
@@ -3646,7 +3646,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      // v29.221.0 (caso Jessica): "o Ju estica" só quando o atendimento termina depois do fechamento.
      const [ehR,emR]=String(time).split(':').map(Number)
      const varaR=ehR*60+emR+duration>(isSatR?15:19)*60
-     reply=`${varaR?`Nosso horário normal vai até ${isSatR?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar às ${time} sim 😊`:`${time} está livre em ${formatDateBR(next.date)}.`} Confirmo a mudança de ${formatDateBR(target.booking_date)} às ${String(target.start_time).slice(0,5)} para ${formatDateBR(next.date)} às ${time}? Responda sim ou não.`
+     reply=`${varaR?`Nosso horário normal vai até ${isSatR?'17:30':'20:30'}, mas pra você a gente estica: consigo te encaixar às ${time} sim 😊`:`${time} está livre em ${formatDateBR(next.date)}.`} Confirmo a mudança de ${formatDateBR(target.booking_date)} às ${String(target.start_time).slice(0,5)} para ${formatDateBR(next.date)} às ${time}? Responda sim ou não.`
      actions=[{label:'Sim, remarcar',message:'Sim, pode remarcar'},{label:'Não, manter',message:'Não, manter o horário atual'}]
      handoff=false
     }else if(allSlots.length){
@@ -4890,14 +4890,21 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // Obrigado" recebeu "Consigo te atender na sexta sim! Manhã ou tarde?". O "horário" de "verificar um novo horário"
   // contava como pedido novo e derrubava o adiamento. Quem vai verificar o horário está adiando, não pedindo.
   const qSemVerificar=q.replace(/\b(verificar|ver|olhar|conferir|checar|pensar (em|num|no)) (um |o |outro |novo |meu |minha |a |uma )*(horario|agenda|dia|data)s?\b/g,' ')
-  const temPedidoNovo=/\?|\bmarc|agend|horari|remarc|cancel|quanto|qual |pode ser|tem |teria|preciso|quero (ver|saber|marcar|agendar)/.test(qSemVerificar)
+  // v29.407.0 — caso Pedro (11/12/2026, 10h11): respondeu o convite de retorno com "Bom dia, tudo bem? Meu vendedor chega mais
+  // tarde hoje. Ele chegando aqui, te mando msg, se vc tiver o horário disponível eu subo aí. Obrigado" e ouviu "Consigo te
+  // atender hoje sim! … manhã, tarde ou final do dia?". O "?" era do "tudo bem?" e o "horário" era a condição de quem vai
+  // chamar depois ("se tiver horário eu subo"): nenhum dos dois é pedido. Saem antes de procurar pedido e pergunta.
+  const qSemCortesia=qSemVerificar
+   .replace(/\b(tudo (bem|bom|certo|tranquilo|joia)|td (bem|bom)|como (vai|esta|voce esta)|beleza)\s*[?!.,]*/g,' ')
+   .replace(/\bse (vc|voce|tu|o senhor) (tiver|ter|estiver com|conseguir) (o |um |algum |uma )?(horario|vaga|encaixe)( (disponivel|livre|vago))?\b/g,' ')
+  const temPedidoNovo=/\?|\bmarc|agend|horari|remarc|cancel|quanto|qual |pode ser|tem |teria|preciso|quero (ver|saber|marcar|agendar)/.test(qSemCortesia)
   // v29.138.0 (caso Carlos, 03/09/2026, 10h25): "Beleza vou ver e te aviso" recebeu a MESMA
   // pergunta de novo ("manhã, tarde ou final do dia?"). Quem diz que vai ver e avisa depois
   // está adiando, não perguntando — resposta é "combinado, fico no aguardo", e só.
   // v29.180.0 — caso Breno (11/09/2026, 14h49): "Certo, só um minuto então" e "vou só ver se posso ir
   // mais cedo" caíram no "me embolei" (o primeiro) e na repetição da oferta (o segundo). Quem pede
   // um minuto está pensando: "fico no aguardo", e só.
-  const adiou=/\b(vou|vo) (so |ja |rapidinho |dar uma )?(ver|olhar|olhada|conferir|confirmar|checar)\b|\b(so |apenas )?um (minuto|minutinho|momento|momentinho|instante|instantinho|segundo|segundinho)\b|\bja (te )?(falo|volto|respondo|aviso)\b|\b(pera|perai|pera ai|espera ai|aguarda ai|calma ai)\b|\bte (aviso|falo|chamo|retorno|mando (mensagem|msg))\b|\b(depois|mais tarde|amanha) (eu )?(te )?(aviso|falo|chamo|confirmo|retorno)\b|\bqualquer coisa (eu )?(te )?(chamo|aviso|falo)\b/.test(q)&&!/\?/.test(q)
+  const adiou=/\b(vou|vo) (so |ja |rapidinho |dar uma )?(ver|olhar|olhada|conferir|confirmar|checar)\b|\b(so |apenas )?um (minuto|minutinho|momento|momentinho|instante|instantinho|segundo|segundinho)\b|\bja (te )?(falo|volto|respondo|aviso)\b|\b(pera|perai|pera ai|espera ai|aguarda ai|calma ai)\b|\bte (aviso|falo|chamo|retorno|(mando|envio|mandarei) (uma )?(mensagem|msg|zap|whats))\b|\b(depois|mais tarde|amanha) (eu )?(te )?(aviso|falo|chamo|confirmo|retorno)\b|\bqualquer coisa (eu )?(te )?(chamo|aviso|falo)\b/.test(q)&&!/\?/.test(qSemCortesia)
   // v29.215.0 — caso Newton (sábado 19/09, 17h43): "Não. Obrigado." com PONTO no meio não casava com
   // "nao,? obrigado" — a recusa passou batida, o modelo leu como pedido e saiu "Consigo te atender na
   // terça sim!" a quem tinha acabado de dizer não. Vírgula, ponto, exclamação ou nada: é a mesma recusa.
@@ -4988,7 +4995,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // "mas obrigado" fecha a conversa.
   // v29.366.0 — caso Fábio (19/11/2026, 09h15): "Ah ótimo irei verificar" depois da lista da manhã caiu no "me embolei" e
   // ficou como lead a cobrar. Quem vai verificar a própria agenda está adiando: fica combinado, sem cobrança.
-  const adiouComMotivo=!temPedidoNovo&&!temPendencia&&q.length<=140&&!/\?/.test(q)&&(adiou||postponeSignal(q)||/\bvou (ver|falar|conversar) com (a |o |minha |meu )/.test(q)||vaiVerificar(q))
+  const adiouComMotivo=!temPedidoNovo&&!temPendencia&&qSemCortesia.trim().length<=140&&!/\?/.test(qSemCortesia)&&(adiou||postponeSignal(q)||/\bvou (ver|falar|conversar) com (a |o |minha |meu )/.test(q)||vaiVerificar(q))
   const dispensaPura=adiouComMotivo||q.length<=80&&!temPendencia&&recusaDeHorario||q.length<=60&&!temPedidoNovo&&!temPendencia&&(adiou||/\b(nao|n)[\s,.!]*(obrigad|valeu|brigad|precisa|quero (mais|nao)|vou querer)|\bvou deixar\b|\bdeixa (pra|para) (outra|proxima|depois)\b|\bfica pra proxima\b|\bpor enquanto nao\b|\bobrigad[oa] mesmo assim\b|\bmas obrigad|\bagradeco mesmo assim\b|\btudo bem entao\b|\bdepois eu (vejo|marco|falo|chamo)\b|\boutro dia eu (vejo|marco|falo)\b/.test(q))
   // v29.405.1 — caso João (09/12, 14h35): "não precisa mais nenhum trabalho adicional" logo depois de reservar ouviu "quando
   // quiser dar um trato no visual, é só me chamar" — soava como se não tivesse horário. Quem tem horário ouve que fica assim.
@@ -5483,7 +5490,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       next.time=esticado
       next.upsell_offer_done=true // atendimento que vara o fechamento nunca leva oferta de venda
       respostaConferidaNaAgenda=true // extended_close_slot_ok já validou colisão e bloqueio
-      reply=`Nosso horário normal vai até ${isSatX?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar ${emDia(alternativa.date)} às ${esticado} 😊 Posso confirmar?`
+      reply=`Nosso horário normal vai até ${isSatX?'17:30':'20:30'}, mas pra você a gente estica: consigo te encaixar ${emDia(alternativa.date)} às ${esticado} 😊 Posso confirmar?`
       actions=[{label:`Confirmar ${esticado}`,message:`Quero reservar ${esticado}`}]
      }else{
       reply=`Meu último horário ${emDia(alternativa.date)} é ${ultimo}. Depois disso o Juliano às vezes abre uma exceção — vou falar com ele agora e já te respondo, tá? 😊 Se preferir garantir logo, reservo ${ultimo} pra você.`
@@ -5870,7 +5877,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       const [ehX,emX]=String(effectiveTime).split(':').map(Number)
       const varaFechamento=ehX*60+emX+duration>(isSatX?15:19)*60
       reply=varaFechamento
-       ?`Nosso horário normal vai até ${isSatX?'17:00':'20:00'}, mas pra você a gente estica: consigo te encaixar às ${effectiveTime} sim 😊 Posso confirmar?`
+       ?`Nosso horário normal vai até ${isSatX?'17:30':'20:30'}, mas pra você a gente estica: consigo te encaixar às ${effectiveTime} sim 😊 Posso confirmar?`
        :`Sim, ${emDia(next.date)} às ${effectiveTime} está livre. Posso confirmar?`
       actions=[{label:`Confirmar ${effectiveTime}`,message:`Quero reservar ${effectiveTime}`}]
       next.time=effectiveTime
@@ -6538,7 +6545,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // estendido, regra do Juliano de 06/08) — o push genérico acima não destaca isso.
       try{
         const extEndMin=Number(String(next.time).slice(0,2))*60+Number(String(next.time).slice(3,5))+duration
-        const extCloseMin=new Date(next.date+'T12:00:00-03:00').getUTCDay()===6?17*60:20*60
+        const extCloseMin=new Date(next.date+'T12:00:00-03:00').getUTCDay()===6?17*60+30:20*60+30
         if(extEndMin>extCloseMin){
           const extPushSecret=Deno.env.get('PUSH_WEBHOOK_SECRET')
           const extSupabaseUrl=Deno.env.get('SUPABASE_URL')
@@ -7365,7 +7372,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // perguntas ficaram sem resposta. Pergunta de expediente leva o expediente, antes do resto.
  if(!handoff&&!pediuHumano&&String(reply||'').trim()&&!/8h30|08:30 às|das 8/.test(String(reply))
   &&/\b(qual|quais)\s+(e\s+)?(o\s+|os\s+)?(seu\s+|teu\s+|de\s+voces\s+)?horarios?\s+de\s+(atendimento|funcionamento|trabalho)\b|\b(que|q)\s+horas?\s+(voces\s+|vcs\s+|voce\s+|vc\s+)?(abre|abrem|fecha|fecham|atende|atendem)\b|\b(de|no|nos|aos)\s+sabados?\s+(voce|vc|voces|vcs)\s+(trabalha|trabalham|atende|atendem|abre|abrem)\b/.test(normalizedQuestion)){
-  reply=`Atendemos de terça a sexta, das 8h30 às 20h, e no sábado, das 8h30 às 17h; domingo e segunda a barbearia não abre.\n\n${reply}`
+  reply=`Atendemos de terça a sexta, das 8h30 às 20h30, e no sábado, das 8h30 às 17h30; domingo e segunda a barbearia não abre.\n\n${reply}`
  }
  // v29.62.0 — aviso da regra das famílias (só quando o código tirou algo da lista). Cede a
  // vez quando a resposta já traz o aviso específico antigo de barba (29.50.0, "não pagar em
@@ -7441,7 +7448,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
    // Dia que não abre (domingo/segunda) sem outro dia citado: vale a regra de terça a sexta.
    const sabado=wdF===6
    // v29.392.0: dia esticado pelo Juliano (closing_rule) usa o fechamento do dia, não o 19h/15h fixo.
-   const fimPadraoF=sabado?17*60:20*60
+   const fimPadraoF=sabado?17*60+30:20*60+30
    const fimF=wdF>=2||DIAS_EXTRAS.has(diaF)?await fechamentoDoDiaMin(supabase,diaF):fimPadraoF
    const esticadoF=fimF!==fimPadraoF
    const limiteF=`${String(Math.floor(fimF/60)).padStart(2,'0')}:${String(fimF%60).padStart(2,'0')}`
@@ -7453,8 +7460,8 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
      esticadoF
       ?`${emDiaCap(diaF)} o atendimento vai até as ${Math.floor(fimF/60)}h${fimF%60?String(fimF%60).padStart(2,'0'):''}, então ${hTxt} não consigo.`
      :sabado
-      ?`No sábado o atendimento vai até as 17h, então ${hTxt} não consigo. De terça a sexta atendemos até as 20h, se ficar melhor pra você.`
-      :`O atendimento vai até as 20h de terça a sexta, então ${hTxt} não consigo. No sábado atendemos das 8h30 às 17h, se ficar melhor pra você.`,
+      ?`No sábado o atendimento vai até as 17h30, então ${hTxt} não consigo. De terça a sexta atendemos até as 20h30, se ficar melhor pra você.`
+      :`O atendimento vai até as 20h30 de terça a sexta, então ${hTxt} não consigo. No sábado atendemos das 8h30 às 17h30, se ficar melhor pra você.`,
      'Se quiser, vejo um horário mais cedo.'
     ].filter(Boolean).join(' ')
     next.time=null;next.period=null

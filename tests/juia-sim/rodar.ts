@@ -2154,8 +2154,8 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
 // 153. v29.374.0 — segunda 23/11/2026: Gui "Consegue me atender hoje depois das 19hr?" ouviu "Consigo te atender amanhã sim!";
 //      "As 19:30 vc atenderia?" ouviu "só como exceção autorizada pelo Juliano; vou repassar". Depois do fechamento: não dá.
 {
-  const r1 = await turno({ msg: 'Consegue me atender hoje depois das 20hr?\nCabelo e barba ?', ai: { intent: 'availability', reply: 'Consigo te atender amanhã sim!', updates: { services: ['Corte + Barba Express'] } }, contexto: ctxCliente('Gui Teste'), vagas: { [hoje]: ['17:00'], [dia1]: ['09:00'] } })
-  checar('153a "depois das 20h": vai até as 20h, não consigo', /até as 20h/.test(r1.reply) && /não consigo/.test(r1.reply) && !/Consigo te atender/.test(r1.reply), r1.reply)
+  const r1 = await turno({ msg: 'Consegue me atender hoje depois das 21hr?\nCabelo e barba ?', ai: { intent: 'availability', reply: 'Consigo te atender amanhã sim!', updates: { services: ['Corte + Barba Express'] } }, contexto: ctxCliente('Gui Teste'), vagas: { [hoje]: ['17:00'], [dia1]: ['09:00'] } })
+  checar('153a "depois das 21h" (v29.407.0): vai até as 20h30, não consigo', /até as 20h30/.test(r1.reply) && /não consigo/.test(r1.reply) && !/Consigo te atender/.test(r1.reply), r1.reply)
   const r2 = await turno({ msg: 'As 20:30 vc atenderia?', ai: { intent: 'other', reply: 'O horário normal de atendimento encerra às 19h. Às 19h30 só seria possível como uma exceção autorizada pelo Juliano; vou repassar sua disponibilidade para ele.', updates: {} }, contexto: ctxCliente('Cliente Teste') })
   checar('153b "às 20:30": sem exceção nem recado prometido', /até as 20h/.test(r2.reply) && !/exceção|repassar/.test(r2.reply) && !r2.saidas.some((s: any) => /Recado de cliente/.test(JSON.stringify(s.body || ''))), r2.reply)
   const sab = proxima(6) === hoje ? somar(hoje, 7) : proxima(6)
@@ -2508,6 +2508,18 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('189b "me diz o serviço" sai como a lista numerada e fica anotada', /\*1\* — Corte/.test(r2.reply) && Boolean(r2.state?.pending_service_pick), { reply: r2.reply, pend: r2.state?.pending_service_pick })
   const r3 = await turno({ msg: '1', state: r2.state, history: [...hist, { role: 'assistant', content: r2.reply }], ai: { intent: 'book', reply: 'Ok', updates: {} }, contexto: ctxCliente('Valdir Teste'), vagas: { [hoje]: ['17:00', '17:40'] } })
   checar('189c o "1" seguinte reserva o corte', r3.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args?.p_service_name === 'Corte de cabelo', r3.reply)
+}
+// 190. Caso Pedro (11/12/2026, 10h11): respondeu o convite de retorno com "Bom dia, tudo bem? Meu vendedor chega mais
+// tarde hoje. Ele chegando aqui, te mando msg, se vc tiver o horário disponível eu subo aí. Obrigado" e ouviu "Consigo
+// te atender hoje sim! Ainda tenho alguns horários. Manhã, tarde ou final do dia?". Ele avisou que VAI chamar: é
+// combinado e aguardo, sem oferta. O "tudo bem?" da saudação e o "se tiver horário" não são pedido.
+{
+  const conviteTxt = 'Oi, Pedro. Já faz quase duas semanas da sua última visita aqui na barbearia. Quer deixar o próximo horário reservado?\n*1* — Quero sim\n*2* — Agora não, obrigado\n\nSe preferir outro momento, é só me dizer.'
+  const msg = 'Bom dia,  tudo bem?\nMeu vendedor chega mais tarde hoje.\n Ele chegando aqui, te mando msg, se vc tiver o horário disponível eu subo aí. \nObrigado'
+  const r = await turno({ msg, history: [{ role: 'assistant', content: conviteTxt }], state: {},
+    ai: { intent: 'availability', reply: 'Bom dia, Pedro! Tudo bem por aqui, e você? Consigo te atender hoje sim!', updates: { date: hoje } },
+    contexto: ctxCliente('Pedro Teste', { last_services: 'Corte de cabelo' }), vagas: { [hoje]: ['11:00', '14:00', '15:00', '16:00', '17:00', '18:00'] } })
+  checar('190 "te mando msg" depois da saudação: combinado, sem oferta', /aguardo|é só me chamar|me chama/i.test(r.reply) && !/Consigo te atender|alguns horários|manh[ãa]|\d{2}:\d{2}/i.test(r.reply) && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), r.reply)
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
