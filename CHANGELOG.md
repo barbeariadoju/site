@@ -1,3 +1,24 @@
+## 29.406.1 — Auditoria cruzada com a câmera; dinheiro conferido no mês (11/12)
+
+**O que mudou** (migração 236)
+- `auditoria_camera(início, fim)`: junta as leituras da câmera (a cada ~30 s, desde 09/12) em blocos de 15 min e cruza com
+  os atendimentos concluídos. Mostra a cadeira em uso sem atendimento lançado perto (possível serviço não registrado) e
+  atendimento concluído sem movimento na câmera (lançamento suspeito). Em 09–11/12 não apareceu nenhum dos dois.
+- `auditoria_recebimentos` traz a hora do Concluir de cada item. É ela que casa com a hora da venda no extrato: a hora da
+  agenda não serve, porque o atendimento de balcão às vezes cai num horário qualquer (10/12: Carlos gravado às 08:00, câmera
+  mostra 12h30; Gustavo às 17:00, câmera mostra 13h15–14h30).
+- `auditoria_semanal` ganhou `ajustes_caixa` e `camera`.
+
+**Por quê**
+- Pedido do Juliano: "cruzar com a hora da câmera pra gente ser assertivo". E o dinheiro é conferido no acumulado do mês,
+  não na semana (cartão e Pix seguem por semana).
+
+**Decidido contra o óbvio**
+- A leitura isolada da câmera pisca demais para marcar entrada e saída de cliente; em blocos de 15 min com 25%+ de cadeira
+  ocupada ela é confiável. Por isso a auditoria olha blocos, não leituras.
+- O corte do próprio Juliano (07/12, R$ 80 em dinheiro que não entrou) não foi alterado na agenda: mexer no pagamento mudaria
+  o extrato do Dwight. Fica como ajuste anotado na auditoria.
+
 ## 29.406.0 — Auditoria semanal dos recebimentos e revisão da JuIA de 10/12 (11/12)
 
 **O que mudou** (migração 235, `ju-ia-site`, simulador)
