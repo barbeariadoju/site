@@ -1,3 +1,10 @@
+## 29.414.0 — Sábado até as 18h (12/12)
+
+- Pedido do Juliano. Sábado passa a fechar às 18h em tudo: Google, rodapé e dados estruturados do site, agenda, JuIA e escala do
+  Dwight (12h às 18h). Antes o texto público dizia 17h e a agenda aceitava serviço terminando até 17h30; agora é um horário só.
+- Banco: `closing_rule` (migração 242), início e término iguais no sábado, porque o sábado compacto usa esse horário como borda.
+- Simulador: 171c/d valem também quando rodados num sábado ("sábado" na conversa é hoje, e o cenário esticava o da semana que vem).
+
 ## 29.413.1 — Venda de balcão gera a parte do parceiro (12/12)
 
 - A cota do parceiro só nascia no Concluir da agenda. O Balcão grava a reserva já concluída por outro caminho e nunca gerava

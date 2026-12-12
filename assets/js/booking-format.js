@@ -47,8 +47,8 @@ export const isOpenDay = (iso) => {
   return (d >= 2 && d <= 6) || diasExtras.has(iso);
 };
 
-// Último término do dia (closing_rule no banco, desde o Dwight em 03/12): sábado 17h, demais dias 20h.
-export const closingMinutes = (iso) => (dayOfWeek(iso) === 6 ? 17 * 60 : 20 * 60);
+// Último término do dia (closing_rule no banco, desde o Dwight em 03/12): sábado 18h (v29.414.0), demais dias 20h.
+export const closingMinutes = (iso) => (dayOfWeek(iso) === 6 ? 18 * 60 : 20 * 60);
 
 export const prettyDate = (iso) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
