@@ -6,6 +6,7 @@
   no meio do mês, ninguém precisa lembrar, e correção numa venda corrige a taxa. Aparece na lista como linha sem Excluir.
 - O quadro dizia "No mês" também no recorte de semana (R$ 41,70 "no mês" contra R$ 42,78 em 7 dias). Agora diz o recorte certo.
 - No celular, as colunas da tabela de taxas grudavam e cortavam a última; agora cabem.
+- `/agendar/horario/`: "o último horário pode começar no fechamento" deixou de valer no sábado (sobra da 29.414.0). Texto corrigido.
 - Limite conhecido: meses anteriores usam a taxa de hoje (débito 1,5%, crédito 3,6%); a antiga era maior (2,12% e 4,61%).
 
 ## 29.414.0 — Sábado até as 18h (12/12)
