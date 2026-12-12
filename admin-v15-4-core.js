@@ -154,7 +154,7 @@
   // (busca JS sempre na rede) — o problema é a página que já está aberta há horas.
   // Agora a própria tela confere a versão publicada e se atualiza. Só recarrega quando não
   // há nada aberto na frente do usuário; se houver modal, avisa e espera ele fechar.
-  const ADMIN_VERSION='29.395.0'
+  const ADMIN_VERSION='29.413.0'
   // v29.99.0 — TRAVA ANTI-LOOP. Em 29/08 as versões 29.96 a 29.98 subiram o ADMIN_VERSION
   // aqui e esqueceram o admin-version.json (parado no 29.94.0). Como as duas nunca iam
   // ficar iguais, TODA abertura do painel caía direto no location.reload() e recarregava
@@ -187,6 +187,25 @@
     b.addEventListener('click',()=>location.reload())
     document.body.appendChild(b)
   }
+  // v29.413.0 — caso Pedro (12/12/2026): o painel só busca os agendamentos ao abrir. Deixado aberto no iPhone, seguiu
+  // mostrando 1 luzes e R$ 120 depois de o atendimento já estar com 3 e R$ 360. Voltou para a tela com dados de mais de
+  // 1 minuto: busca de novo. Com janela aberta, digitando ou cartão marcado, espera. Sem busca por relógio de propósito:
+  // são 3.000 agendamentos por vez, e o plano do banco tem limite de tráfego.
+  let dadosEm=0;
+  async function atualizarAoVoltar(){
+    if(document.hidden||!session||!dadosEm||Date.now()-dadosEm<60000||!['dashboard','agenda'].includes(page))return;
+    const ativo=document.activeElement;
+    if(document.querySelector('.admin-modal:not([hidden]),.admin-dialog:not([hidden]),dialog[open]')||ativo?.matches?.('input,textarea,select,[contenteditable]')){setTimeout(atualizarAoVoltar,5000);return}
+    dadosEm=Date.now();
+    const abertos=[...document.querySelectorAll('[data-booking-card] [data-toggle-card][aria-expanded="true"]')].map(b=>b.closest('[data-booking-card]').dataset.bookingCard);
+    const y=window.scrollY;
+    await loadBaseData();
+    if(page==='dashboard')renderDashboard();else{renderCalendar();await loadAgendaDay()}
+    abertos.forEach(id=>document.querySelector(`[data-booking-card="${id}"] [data-toggle-card][aria-expanded="false"]`)?.click());
+    window.scrollTo(0,y);
+  }
+  document.addEventListener('visibilitychange',atualizarAoVoltar);
+  window.addEventListener('pageshow',e=>{if(e.persisted)atualizarAoVoltar()});
   async function init(){bindGlobal();checkForUpdate();setInterval(checkForUpdate,10*60*1000);if(!sb){showLogin('Configuração do Supabase ausente.');return}const {data,error}=await sb.auth.getSession();if(error){showLogin(error.message);return}session=data.session;renderAuth();sb.auth.onAuthStateChange((_e,s)=>{session=s;renderAuth()})}
   function bindGlobal(){$('admin-signin')?.addEventListener('click',signIn);$('admin-signout')?.addEventListener('click',async()=>{await sb.auth.signOut()});document.querySelectorAll('[data-admin-nav]').forEach(a=>{if(a.dataset.adminNav===page)a.classList.add('is-active')})}
   async function signIn(){const msg=$('admin-message');msg.textContent='Entrando...';const {error}=await sb.auth.signInWithPassword({email:$('admin-email').value,password:$('admin-password').value});msg.textContent=error?(error.message.includes('Invalid login')?'E-mail ou senha incorretos.':error.message):''}
@@ -208,7 +227,7 @@
       // mostram o benefício pra ele não passar batido. Erro aqui só some o aviso.
       sb.from('customer_benefits').select('id,kind,phone_mkey,amount,service_name,weekdays,valid_until,status,meta').eq('status','available')
     ]);
-    if(be){console.error(be);allBookings=[]}else allBookings=b||[];
+    if(be){console.error(be);allBookings=[]}else {allBookings=b||[];dadosEm=Date.now()}
     if(pe){console.error(pe);customerProfiles=[]}else customerProfiles=p||[];
     if(ee){console.warn('Experience requests indisponível:',ee.message);experienceRequests=[]}else experienceRequests=e||[];
     loyaltyAccounts=Array.isArray(la)?la:[];loyaltyRewards=Array.isArray(lr)?lr:[];customerBenefits=Array.isArray(cb)?cb:[];

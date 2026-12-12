@@ -1,3 +1,12 @@
+## 29.413.0 — O painel atualiza os agendamentos quando se volta para ele (12/12)
+
+- **O que houve:** o atendimento já estava gravado com 3 luzes e R$ 360, e o iPhone seguia mostrando 1 luzes e R$ 120. A tela
+  Hoje e a Agenda só buscavam os dados ao abrir; com o app aberto em segundo plano, a foto antiga ficava para sempre.
+- **O que mudou** (`admin-v15-4-core.js`): voltou para a tela com dados de mais de 1 minuto, busca de novo. Mantém o cartão
+  aberto e a rolagem. Com janela aberta ou alguém digitando, espera.
+- **Decidido contra o óbvio:** sem atualização por relógio. Cada busca traz 3.000 agendamentos e o banco tem limite de tráfego.
+- `ADMIN_VERSION` e `admin-version.json` em 29.413.0: painel que está aberto recarrega sozinho em até 10 minutos.
+
 ## 29.412.1 — Dinheiro a entregar do parceiro: só atendimento concluído (12/12)
 
 - `refresh_cash_due` (migração 240) somava pela forma de pagamento sem olhar o status: atendimento concluído em dinheiro e
