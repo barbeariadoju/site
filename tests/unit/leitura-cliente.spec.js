@@ -398,3 +398,19 @@ describe('falaDoProprioExpediente (caso João, 09/12)', () => {
     expect(falaDoProprioExpediente('trabalho das 6 da manha as 6 da tarde')).toBe(true);
   });
 });
+
+import { afirmaReserva } from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('afirmaReserva (caso Marcio, 12/12/2026)', () => {
+  it.each([
+    ['boa tarde so pra confirmar hoje tenho corte e sombrancelha pra fazer as 14:30', 'hoje'],
+    ['queria confirmar meu horario de amanha', 'amanha'],
+    ['agendei pelo site para hoje as 15h', 'hoje'],
+    ['hoje tenho barba marcada as 10:00', 'hoje'],
+  ])('%s', (t, dia) => expect(afirmaReserva(t)).toBe(dia));
+  it.each([
+    'pode confirmar', 'quero marcar corte hoje as 14:30', 'tem horario hoje as 14:30?', 'pode confirmar 11:50 entao no sabado',
+    'ja agendei corte para o dia 23, ai pode incluir junto entao?', 'nao agendei nada, so mandei um feedback',
+    'marquei so a barba pra sabado, mas no agendamento ta barba e cabelo', 'pode mudar meu horario para as 16:00',
+    'vou cancelar o horario que marquei hoje as 17h', 'hoje tenho que trabalhar ate as 18h', 'tenho horario livre hoje depois das 15h, consegue?',
+  ])('não é afirmação de reserva: %s', (t) => expect(afirmaReserva(t)).toBeNull());
+});

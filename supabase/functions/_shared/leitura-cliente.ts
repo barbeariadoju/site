@@ -178,6 +178,29 @@ export const perguntaSeTemReserva = (q: string): 'hoje' | 'amanha' | 'qualquer' 
 }
 
 // ---------------------------------------------------------------------------------------------
+// "SÓ PRA CONFIRMAR, HOJE TENHO CORTE ÀS 14:30" — o cliente AFIRMA que já tem reserva.
+// Caso Marcio (12/12/2026, 13h32): reservou e pagou no site com um dígito errado no telefone; pelo número dele não havia
+// reserva, e a afirmação foi lida como pedido novo ("hoje a agenda já está cheia… na segunda tenho 14:00"). Devolve o dia
+// afirmado ('hoje' | 'amanha' | 'qualquer') ou null. Estreita de propósito: pedido de vaga, troca, inclusão e
+// cancelamento ficam de fora.
+// ---------------------------------------------------------------------------------------------
+export const afirmaReserva = (q: string): 'hoje' | 'amanha' | 'qualquer' | null => {
+  const t = String(q || '')
+  if (/\b(cancel|desmarc|remarc|reagend|mudar|trocar|incluir|adicionar|antecip|adiant|atras|errad|erro|livre|dispon|vaga|encaix|consegue|conseguiria)/.test(t)) return null
+  if (/\b(nao|n|nem)\s+(tenho|marquei|agendei|lembro)\b|\b(quero|queria|gostaria|posso|consigo|da pra|pode|vou|preciso)\s+(de\s+)?(marcar|agendar|reservar)\b|\btenho que\b/.test(t)) return null
+  const coisa = '(horario|hora marcada|agendamento|reserva|corte|cortar|cabelo|barba|barboterapia|sobrancelha|sombrancelha|pezinho|luzes|selagem|alisamento)'
+  const tenho = new RegExp(`\\b(tenho|temos|estou com|to com|ta|esta|ficou)\\s+(um\\s+|uma\\s+|o\\s+|a\\s+|meu\\s+|minha\\s+)?(${coisa}|marcad[oa]|agendad[oa]|reservad[oa])\\b`).test(t)
+  const confirmar = /\b(so|pra|para|queria|quero|gostaria de|vim|estou|to|passando)\s+(pra\s+|para\s+)?(confirmar|confirmando)\b/.test(t)
+  const meu = new RegExp(`\\b(meu|minha)\\s+${coisa}\\b`).test(t)
+  const hora = /\b\d{1,2}\s*(:|h)\s*\d{0,2}\b|\b(as|das)\s+\d{1,2}\b/.test(t)
+  const marquei = /\b(marquei|agendei|reservei)\b/.test(t)
+  const dia = /\bhoje\b/.test(t) ? 'hoje' : /\bamanha\b/.test(t) ? 'amanha' : 'qualquer'
+  if (confirmar && (tenho || meu || marquei)) return dia
+  if (hora && (marquei || (tenho && dia !== 'qualquer'))) return dia
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------
 // HORÁRIO PRA OUTRA PESSOA — "corte pro meu namorado", "é pro meu filho", "pra ele".
 // Caso Amanda (11/09/2026): marcou o corte do namorado e a reserva saiu no nome dela, porque o
 // telefone tinha cadastro e o nome do cadastro foi assumido sem perguntar. "Eu e meu filho" /

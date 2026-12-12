@@ -1,3 +1,25 @@
+## 29.410.0 — Reserva com um dígito errado no telefone; "só pra confirmar" não é pedido novo (12/12)
+
+**O que houve (caso Marcio, 12/12, 13h32)**
+- Na véspera ele reservou e pagou no site (hoje, 14h20) e digitou UM número errado no telefone. A confirmação e o aviso do
+  pagamento foram para esse outro número, e pelo WhatsApp dele não existia reserva.
+- "Só pra confirmar hoje tenho corte e sobrancelha às 14:30" foi lido como pedido novo: "a agenda já está cheia", lista de
+  espera e uma segunda reserva para segunda-feira. O comprovante do que já estava pago ainda voltou para conferência.
+
+**O que mudou** (migração 238 + `ju-ia-site` + `whatsapp-webhook`)
+- JuIA: quem AFIRMA que já tem horário (`afirmaReserva`) recebe a confirmação da reserva. Sem reserva no número dele, o banco
+  procura uma com o mesmo primeiro nome e telefone a um dígito (ou dois trocados) de distância, ou o mesmo e-mail. Achando
+  uma só, corrige o telefone da reserva, confirma a hora certa e avisa o Juliano. Não achando, diz que não localizou e passa
+  ao Juliano: não oferece vaga, não põe na espera e não reserva.
+- Comprovante de horário já pago: "o pagamento já está confirmado", em vez de mandar conferir de novo.
+- `email_match_key`: e-mail sem o final ("@hotmail") ou com erro comum ("gmai.com", ".vom") conta como o mesmo. A ficha dele
+  tinha "@hotmail", e foi só isso que impediu a ligação automática dos dois números (v29.301.0).
+
+**Decidido contra o óbvio**
+- Telefone parecido sozinho não basta: exige o mesmo primeiro nome, e a busca nunca mexe na reserva de um número que já
+  conversou com a gente ou já foi atendido.
+- Simulador: cenários 191a-c. 451 ok e 10 falhando, as mesmas 10 sem esta versão (dependem do dia da semana).
+
 ## 29.409.0 — Lista de espera: encaixar em cima de outro atendimento (12/12)
 
 **O que mudou** (`admin-espera-v28.js`)

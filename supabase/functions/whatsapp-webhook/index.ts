@@ -664,6 +664,32 @@ Deno.serve(async (request: Request) => {
         if (saysPaid || pixRecente || cupomRecente || ehComprovantePelaImagem) {
           const { data: prox } = await admin.rpc('phone_upcoming_bookings', { p_phone: phone })
           let b = Array.isArray(prox) && prox.length ? prox[0] : null
+          // v29.410.0 — caso Marcio (12/12/2026, 13h38): mandou o comprovante do que JÁ tinha pago no site e ouviu "vou
+          // passar pro Juliano conferir o Pix", com o horário de outra reserva. Pagamento já confirmado não volta para
+          // conferência. Havendo também reserva sem pagar, o comprovante só é da já paga se a chave Pix não foi
+          // passada na última hora; senão, vale a primeira sem pagar.
+          if (b) {
+            const { data: pagas } = await admin.from('bookings').select('id').in('id', prox.map((x: any) => x.id)).not('prepay_confirmed_at', 'is', null)
+            const idsPagos = new Set((pagas || []).map((x: any) => x.id))
+            if (idsPagos.size) {
+              const semPagar = prox.find((x: any) => !idsPagos.has(x.id))
+              const { data: chaveRecente } = semPagar
+                ? await admin.from('whatsapp_messages').select('id').eq('phone', phone).eq('direction', 'out').ilike('body', '%Chave Pix%')
+                  .gte('created_at', new Date(Date.now() - 60 * 60 * 1000).toISOString()).limit(1)
+                : { data: null }
+              if (semPagar && chaveRecente?.length) b = semPagar
+              else {
+                const paga = prox.find((x: any) => idsPagos.has(x.id))
+                const quandoPaga = `${String(paga.booking_date).split('-').reverse().slice(0, 2).join('/')} às ${String(paga.start_time).slice(0, 5)}`
+                await admin.from('whatsapp_messages').insert({ phone, direction: 'in', body: hasMedia ? `[comprovante recebido${docMsg?.fileName ? ': ' + docMsg.fileName : ''}]` : text })
+                await sendWhatsapp(phone, `Recebi, obrigado. O pagamento do seu horário de ${quandoPaga} já está confirmado, não precisa fazer mais nada. Te esperamos!`)
+                const pushPaga = Deno.env.get('PUSH_WEBHOOK_SECRET')
+                if (pushPaga) await fetch(`${supabaseUrl}/functions/v1/send-push`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-webhook-secret': pushPaga },
+                  body: JSON.stringify({ custom: { title: 'Comprovante de horário já pago', body: `${pushName || phone} · ${quandoPaga}\nEsse horário já estava pago. Se for um segundo Pix, confira no extrato.`, url: `/admin-agenda.html?data=${paga.booking_date}&app=1`, tag: `prepay-${paga.id}` } }) }).catch(() => {})
+                return json({ ok: true, prepay_already_confirmed: paga.id })
+              }
+            }
+          }
           // v29.62.1 (caso Aletéia, 21/08/2026, 09h34): marcou 09:30, pediu a chave às 08:56 e
           // mandou a foto do comprovante às 09:34 — JÁ NA CADEIRA. phone_upcoming_bookings só
           // enxerga horário futuro, então a foto caiu no fluxo de "referência de corte" ("não

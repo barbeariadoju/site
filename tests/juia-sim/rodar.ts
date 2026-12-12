@@ -77,6 +77,7 @@ type Cenario = {
   cancelado?: string // service_name devolvido pelo whatsapp_cancel_booking (padrão: Corte de cabelo)
   reservaErro?: string // create_public_booking_v15 recusa com esta mensagem (ex.: 'Horário indisponível')
   vagasPorDuracao?: (min: number) => string[] // get_available_slots que depende da duração pedida
+  parecida?: any // adotar_reserva_numero_parecido: reserva feita com um dígito errado (v29.410.0)
   fechamento?: Record<string, string> // closing_rule.latest_end por dia esticado pelo Juliano (v29.392.0)
 }
 const turno = async (c: Cenario) => {
@@ -103,6 +104,7 @@ const turno = async (c: Cenario) => {
     get_customer_commercial_context: () => c.contexto || {},
     phone_upcoming_bookings: () => c.futuros || [],
     phone_current_bookings: () => c.emAndamento || [],
+    adotar_reserva_numero_parecido: () => (c.parecida ? [c.parecida] : []),
     phone_match_key: () => '1100000001',
     club_quote: () => [{ eligible: false, reason: c.clubeMotivo || null }],
     get_available_slots: (a: any) => (c.vagasPorDuracao ? c.vagasPorDuracao(a.p_duration_minutes) : ((c.vagas || {})[a.p_date] || [])).map((t) => ({ slot_time: t + ':00' })),
@@ -2520,6 +2522,19 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     ai: { intent: 'availability', reply: 'Bom dia, Pedro! Tudo bem por aqui, e você? Consigo te atender hoje sim!', updates: { date: hoje } },
     contexto: ctxCliente('Pedro Teste', { last_services: 'Corte de cabelo' }), vagas: { [hoje]: ['11:00', '14:00', '15:00', '16:00', '17:00', '18:00'] } })
   checar('190 "te mando msg" depois da saudação: combinado, sem oferta', /aguardo|é só me chamar|me chama/i.test(r.reply) && !/Consigo te atender|alguns horários|manh[ãa]|\d{2}:\d{2}/i.test(r.reply) && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), r.reply)
+}
+// 191. v29.410.0 — caso Marcio (12/12/2026, 13h32): reserva paga no site com um dígito errado no telefone.
+{
+  const msg = 'Boa tarde só pra confirmar hoje tenho corte e sombrancelha pra fazer às 14:30'
+  const ai = { intent: 'book', reply: 'Vou ver.', updates: { date: hoje, time: '14:30', services: ['Corte de cabelo', 'Sobrancelha Masculina'] } }
+  const base = { msg, ai, contexto: ctxCliente('Marcio Teste'), vagas: { [dia1]: ['14:00', '15:45'] } }
+  const semVenda = (r: any) => !/lista de espera|agenda já está cheia|15:45/.test(r.reply) && !r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15')
+  const r1 = await turno({ ...base, parecida: { id: 'b191', booking_date: hoje, start_time: '14:20:00', service_name: 'Sobrancelha Masculina + Corte de cabelo', status: 'confirmed', customer_name: 'marcio', telefone_antigo: '11900000007' } })
+  checar('191a reserva com telefone quase igual: confirma o horário', /14:20/.test(r1.reply) && semVenda(r1) && !r1.handoff, r1.reply)
+  const r2 = await turno(base)
+  checar('191b nada achado: Juliano confere, sem oferecer vaga', /não localizei esse horário/i.test(r2.reply) && r2.handoff === true && semVenda(r2), r2.reply)
+  const r3 = await turno({ ...base, futuros: [{ id: 'b191', booking_date: hoje, start_time: '23:50:00', service_name: 'Corte de cabelo', status: 'confirmed' }] })
+  checar('191c com reserva no número dele: confirma a hora certa', /23:50/.test(r3.reply) && semVenda(r3), r3.reply)
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

@@ -14,7 +14,7 @@ import { semEmoji } from '../_shared/sem-emoji.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
-import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
+import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { textoClubeExplica } from '../_shared/clube-regras.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
@@ -2236,18 +2236,47 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  let reservaConsultada=false
  let prefixoSemReserva=''
  {
-  const diaPerg=!pediuHumano&&verifiedPhone&&!chegadaTratada&&!formacaoRespondida&&!pontaRespondida&&!quimicaTratada?perguntaSeTemReserva(normalize(message)):null
+  const podeConsultarR=!pediuHumano&&verifiedPhone&&!chegadaTratada&&!formacaoRespondida&&!pontaRespondida&&!quimicaTratada
+  const afirmouR=podeConsultarR?afirmaReserva(normalize(message)):null
+  const diaPerg=podeConsultarR?(perguntaSeTemReserva(normalize(message))||afirmouR):null
   if(diaPerg){
    const amanhaR=(()=>{const a=new Date(today()+'T12:00:00-03:00');a.setDate(a.getDate()+1);return a.toISOString().slice(0,10)})()
    const alvo=diaPerg==='hoje'?today():diaPerg==='amanha'?amanhaR:''
    const todas=[...bookingsEmAndamento,...upcomingBookings].filter((b:any)=>b&&b.booking_date)
-   const achada=alvo?todas.find((b:any)=>b.booking_date===alvo):todas[0]
+   let achada=alvo?todas.find((b:any)=>b.booking_date===alvo):todas[0]
+   // v29.410.0 — caso Marcio (12/12/2026, 13h32): reservou e pagou no site com UM dígito errado no telefone. "Só pra
+   // confirmar hoje tenho corte e sobrancelha às 14:30" virou pedido novo: agenda cheia, lista de espera e uma segunda
+   // reserva para segunda-feira. Antes de dizer que não há reserva, o banco procura a feita com telefone quase igual (ou
+   // o mesmo e-mail) e o mesmo primeiro nome; achando UMA só, corrige o telefone dela e o cliente é confirmado.
+   const avisarR=async(title:string,corpo:string)=>{
+    const psR=Deno.env.get('PUSH_WEBHOOK_SECRET'),urlR=Deno.env.get('SUPABASE_URL')
+    if(psR&&urlR)await fetch(`${urlR}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psR},body:JSON.stringify({custom:{title,body:corpo,url:'/admin-agenda.html?app=1',tag:`reserva-numero-${verifiedPhone}`}})}).catch(()=>{})
+   }
+   if(!achada){
+    try{
+     const {data:parecida}=await supabase.rpc('adotar_reserva_numero_parecido',{p_phone:String(verifiedPhone),p_nome:String(context?.name||body?.whatsapp_name||''),p_date:alvo||null,p_time:extractRequestedTime(message)||null})
+     const pR=Array.isArray(parecida)?parecida[0]:null
+     if(pR){
+      achada=pR;upcomingBookings=[...upcomingBookings,pR]
+      await avisarR('Telefone da reserva corrigido',`${pR.customer_name}, ${formatDateBR(pR.booking_date)} às ${String(pR.start_time).slice(0,5)}: a reserva estava com ${pR.telefone_antigo} e o cliente escreveu do ${verifiedPhone}. Corrigi e confirmei o horário com ele.`)
+     }
+    }catch(e){console.error('[ju-ia-site] reserva numero parecido',e)}
+   }
    if(achada){
     reservaConsultada=true
     reply=`Sim, está marcado: ${emDia(achada.booking_date)} às ${String(achada.start_time||'').slice(0,5)} (${achada.service_name}). Te espero.`
     intent='other';handoff=false;actions=[]
     next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
     for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+   }else if(afirmouR&&!todas.length){
+    // Ele AFIRMA que tem reserva e nada foi achado: não se oferece vaga nem lista de espera. O Juliano confere.
+    chegadaTratada=true
+    const nomeR=primeiroNome(context?.name,'')
+    reply=`${nomeR?`${nomeR}, n`:'N'}ão localizei esse horário pelo seu número de WhatsApp. Já avisei o Juliano para conferir na agenda e te responder por aqui. Se a reserva foi feita com outro telefone ou em outro nome, me diz qual foi.`
+    intent='handoff';handoff=true;actions=[]
+    next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+    for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+    await avisarR('Cliente diz que já tem horário e não achei',`${String(context?.name||body?.whatsapp_name||verifiedPhone)}: "${String(message).slice(0,140)}". Nada na agenda com o número dele. Confira e responda no WhatsApp.`)
    }else{
     const proxima=todas.find((b:any)=>b.booking_date>(alvo||today()))
     prefixoSemReserva=`${alvo?`${emDiaCap(alvo)} não tem horário marcado no seu nome`:'Não encontrei horário marcado no seu nome'}${proxima?` — o seu próximo é ${emDia(proxima.booking_date)} às ${String(proxima.start_time||'').slice(0,5)}`:''}.`
