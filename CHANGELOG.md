@@ -1,3 +1,8 @@
+## 29.412.1 — Dinheiro a entregar do parceiro: só atendimento concluído (12/12)
+
+- `refresh_cash_due` (migração 240) somava pela forma de pagamento sem olhar o status: atendimento concluído em dinheiro e
+  depois cancelado continuava cobrado do parceiro. Apareceu ao juntar num registro só as 3 luzes lançadas em três.
+
 ## 29.412.0 — JuIA: horário de hoje que já começou não "some" da agenda (12/12)
 
 **O que houve (caso Bruno, 12/12, 16h47)**
