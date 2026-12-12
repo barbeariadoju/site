@@ -2536,5 +2536,15 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r3 = await turno({ ...base, futuros: [{ id: 'b191', booking_date: hoje, start_time: '23:50:00', service_name: 'Corte de cabelo', status: 'confirmed' }] })
   checar('191c com reserva no número dele: confirma a hora certa', /23:50/.test(r3.reply) && semVenda(r3), r3.reply)
 }
+// 192. v29.412.0 — caso Bruno (12/12/2026, 16h47): horário das 15h15 já começado e não concluído. "Oi" ouviu "Até já!" e
+// "Tem como remarcar?" ouviu "Não encontrei agendamento futuro neste número".
+{
+  const emAndamento = [{ id: 'b192', booking_date: hoje, start_time: '00:00:00', service_name: 'Corte + Barba Express', status: 'confirmed' }]
+  const hist = [{ role: 'assistant', content: 'Olá, Bruno. Seu horário na Barbearia do Ju é hoje às 15:15.\n\nAté já.' }]
+  const r = await turno({ msg: 'Oi', state: { completed: true }, history: hist, ai: { intent: 'other', reply: 'Oi. Até já!', updates: {} }, contexto: ctxCliente('Bruno Teste'), emAndamento })
+  checar('192a "Oi" depois da hora: Juliano avisado, sem "Até já"', /00:00/.test(r.reply) && /Juliano/.test(r.reply) && !/até já/i.test(r.reply) && r.handoff === true, r.reply)
+  const r2 = await turno({ msg: 'Tem como remarcar?', state: { completed: true }, history: hist, ai: { intent: 'reschedule', reply: 'Claro.', updates: {} }, contexto: ctxCliente('Bruno Teste'), emAndamento })
+  checar('192b remarcar horário que já começou: reconhece a reserva e pergunta hoje ou outro dia', /ainda para hoje ou prefere outro dia/.test(r2.reply) && !/não encontrei/i.test(r2.reply) && r2.handoff === true, r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

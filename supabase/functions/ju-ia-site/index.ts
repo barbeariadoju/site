@@ -3544,7 +3544,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     handoff=false
    }
   }else if(!next.pending_reschedule_booking_id){
-   if(!upcomingBookings.length){
+   if(!upcomingBookings.length&&bookingsEmAndamento.length){
+    // v29.412.0 — caso Bruno (12/12/2026, 16h48): horário às 15h15, veio, não foi atendido e pediu para remarcar. Como a
+    // hora já tinha passado, ouviu "Não encontrei agendamento futuro neste número". A reserva existe; horário que já
+    // começou o banco não remarca sozinho, então o Juliano assume com a pergunta que importa já feita.
+    const bA=bookingsEmAndamento[0]
+    reply=`Claro, vamos remarcar o seu horário de hoje às ${String(bA.start_time||'').slice(0,5)}. Você quer ainda para hoje ou prefere outro dia? Já avisei o Juliano, e ele confirma com você por aqui.`
+    actions=[]
+    handoff=true
+   }else if(!upcomingBookings.length){
     // v29.273.0 — caso Catarina (01/10/2026, 08h35): pediu para remarcar o corte do irmão (marcado em outro
     // número) e a conversa parou nesta frase; ela teve de pedir de novo para marcar. Quem quer remarcar quer
     // um horário: a resposta já abre o caminho dos dois jeitos.
@@ -7017,6 +7025,16 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    const abraco=/\babrac\w*\b/.test(qd)?' Um forte abraço.':''
    reply=`Eu que agradeço${nomeA?`, ${nomeA}`:''}!${bencao}${abraco}${ate||(abraco?'':' Qualquer coisa, é só me chamar por aqui.')}`.trim()
    intent='other';handoff=false
+  }
+ }
+ // v29.412.0 — mesmo caso Bruno: "Oi" uma hora e meia depois do horário dele ouviu "Até já!". Horário que já começou e
+ // não foi concluído: ou ele está esperando, ou não veio. Só o Juliano sabe; a JuIA não se despede nem oferece vaga.
+ if(saudacaoIsolada&&!pediuHumano&&!upcomingBookings.length){
+  const agoraMinB=(()=>{const [h,m]=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':').map(Number);return h*60+m})()
+  const passou=bookingsEmAndamento.find((b:any)=>{const [h,m]=String(b?.start_time||'').split(':').map(Number);return agoraMinB-(h*60+m)>=10})
+  if(passou){
+   reply=`Vi aqui o seu horário de hoje às ${String(passou.start_time).slice(0,5)}. Já avisei o Juliano, e ele te responde por aqui.`
+   intent='handoff';handoff=true;actions=[]
   }
  }
  if(isFirstMessage||saudacaoIsolada||cumprimentouComPedido){

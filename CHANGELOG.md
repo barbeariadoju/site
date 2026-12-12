@@ -1,3 +1,18 @@
+## 29.412.0 — JuIA: horário de hoje que já começou não "some" da agenda (12/12)
+
+**O que houve (caso Bruno, 12/12, 16h47)**
+- Horário às 15h15, não atendido. Às 16h47 ele disse "Oi" e ouviu "Até já!". Pediu para remarcar e ouviu "Não encontrei
+  agendamento futuro neste número", duas mensagens depois "me embolei". O Juliano remarcou à mão para terça.
+- A JuIA procurava só reserva com hora futura, embora já carregasse as que começaram há até 2 horas.
+
+**O que mudou** (`ju-ia-site`)
+- Remarcar com o horário já começado: reconhece a reserva, pergunta se quer ainda para hoje ou outro dia e passa ao Juliano.
+- "Oi" 10 minutos ou mais depois do horário, sem conclusão: cita o horário e chama o Juliano.
+
+**Decidido contra o óbvio**
+- A JuIA não remarca sozinha nesse caso: o cliente pode estar na cadeira, esperando ou não ter vindo, e ela não sabe qual.
+- Simulador: cenários 192a-b. 448 ok e 12 falhando, as mesmas 12 sem esta versão.
+
 ## 29.411.0 — Pagamento dividido no Concluir e no Editar; grupo com mais de 4 horas somadas (12/12)
 
 **O que houve**
