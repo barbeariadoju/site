@@ -1,3 +1,10 @@
+## 29.413.1 — Venda de balcão gera a parte do parceiro (12/12)
+
+- A cota do parceiro só nascia no Concluir da agenda. O Balcão grava a reserva já concluída por outro caminho e nunca gerava
+  (dois lançamentos, 07 e 09/12, achados ao montar o acerto da semana). Agora um gatilho no banco (migração 241) cobre os dois.
+- Os dois lançamentos antigos não foram corrigidos sozinhos: o sistema escolhe quem atendeu pela faixa de horário, e um deles
+  foi lançado um minuto depois da troca de turno. Quem diz quem atendeu é o Juliano.
+
 ## 29.413.0 — O painel atualiza os agendamentos quando se volta para ele (12/12)
 
 - **O que houve:** o atendimento já estava gravado com 3 luzes e R$ 360, e o iPhone seguia mostrando 1 luzes e R$ 120. A tela
