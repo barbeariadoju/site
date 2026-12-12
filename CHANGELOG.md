@@ -1,3 +1,10 @@
+## 29.416.0 — O lucro desconta a comissão do barbeiro parceiro (12/12)
+
+- Pedido do Juliano. O Financeiro contava como lucro dele a parte do Dwight. Agora desconta sozinho, pelo mesmo extrato da aba Equipe,
+  em linha própria; reembolso e consumo do parceiro ficam em outra linha.
+- Vale a data do atendimento, não a do pagamento. Por isso o Pix do acerto **não** se lança em despesas: contaria duas vezes.
+- Se o extrato não carregar, o card de despesas avisa que o lucro está sem esse desconto, em vez de mostrar número errado calado.
+
 ## 29.415.0 — Toda taxa de maquininha sai do lucro, sozinha (12/12)
 
 - **O que houve:** o Financeiro só descontava a taxa da venda marcada como "absorvida", e nenhuma foi marcada desde julho: o lucro

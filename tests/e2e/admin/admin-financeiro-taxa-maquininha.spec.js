@@ -21,7 +21,7 @@ test('taxa da maquininha desconta do lucro sozinha e aparece nas despesas', asyn
 
   await expect(page.locator('#fin-metric-expense')).toHaveText(/R\$\s?6,73/);
   await expect(page.locator('#fin-metric-profit')).toHaveText(/R\$\s?493,27/);
-  const linha = page.locator('[data-taxa-linha]');
+  const linha = page.locator('[data-auto="taxa"]');
   await expect(linha).toContainText(/R\$\s?6,73/);
   await expect(linha.locator('button')).toHaveCount(0);
   await expect(page.locator('#fin-fees')).toContainText('No mês');
@@ -30,4 +30,23 @@ test('taxa da maquininha desconta do lucro sozinha e aparece nas despesas', asyn
   await page.locator('[data-fin-mode="semana"]').click();
   await expect(page.locator('#fin-fees')).toContainText('Na semana');
   await expect(page.locator('#fin-fees')).not.toContainText('No mês');
+});
+
+test('comissão do parceiro desconta do lucro sozinha, com reembolso e consumo à parte', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 18, 0, 0));
+  await mockAdmin(page, {
+    tables: { bookings: [{ ...base, id: 'c1', customer_name: 'No Pix', booking_date: '2026-12-12', service_price: 500, payment_method: 'pix' }], finance_entries: [] },
+    rpcs: {
+      admin_list_professionals: () => [{ id: 'dono', name: 'Dono', display_name: 'Dono', is_owner: true }, { id: 'parc', name: 'Parceiro', display_name: 'Parceiro', is_owner: false }],
+      admin_professional_statement: () => [
+        { id: 'l1', kind: 'cota_servico', amount: 180 }, { id: 'l2', kind: 'cota_produto', amount: 2.35 },
+        { id: 'l3', kind: 'ajuste', amount: 40 }, { id: 'l4', kind: 'consumo', amount: -5.89 },
+      ],
+    },
+  });
+  await page.goto('/admin-financeiro.html');
+  await expect(page.locator('[data-auto="comissao"]')).toContainText(/Parceiro[\s\S]*R\$\s?182,35/);
+  await expect(page.locator('[data-auto="parceiro-outros"]')).toContainText(/R\$\s?34,11/);
+  await expect(page.locator('#fin-metric-expense')).toHaveText(/R\$\s?216,46/);
+  await expect(page.locator('#fin-metric-profit')).toHaveText(/R\$\s?283,54/);
 });

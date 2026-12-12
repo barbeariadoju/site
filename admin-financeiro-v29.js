@@ -15,6 +15,8 @@
   let bookings = [];        // atendimentos concluídos do mês
   let feeRates = {};        // { debito: 2.12, credito: 4.61, ... }
   let recentBookings = [];  // últimos 7 dias, para o painel de taxas
+  let parceiros = [];       // [{ nome, comissao, outros }] do período, do extrato de Equipe (v29.416.0)
+  let parceirosFalhou = false;
   let onlinePayments = [];  // pagos pelo Checkout PagBank nos últimos 45 dias (v29.274.10)
   let ref = new Date(); ref.setHours(0, 0, 0, 0);
 
@@ -106,7 +108,7 @@
       sb.from('bookings').select(bookingCols).eq('status', 'completed').gte('booking_date', start).lte('booking_date', end),
       sb.from('bookings').select(bookingCols).eq('status', 'completed').gte('booking_date', iso(sevenAgo)).lte('booking_date', iso(new Date()))
     ]);
-    await loadOnline();
+    await Promise.all([loadOnline(), loadParceiros(start, end)]);
     recentBookings = recentRes.error ? [] : (recentRes.data || []);
     if (recentRes.error) console.error(recentRes.error);
     if (entriesRes.error) { console.error(entriesRes.error); $('fin-list').innerHTML = '<p class="fin-empty">Não foi possível carregar os lançamentos.</p>'; return; }
@@ -115,6 +117,23 @@
     entries = entriesRes.data || [];
     bookings = bookingsRes.data || [];
     render();
+  }
+
+  // ---------- barbeiro parceiro (v29.416.0) ----------
+  // Pedido do Juliano (12/12/2026): o lucro desconta a comissão do Dwight. Vem do mesmo extrato da aba Equipe, pela data do
+  // atendimento (não a do pagamento), para o mês fechar mesmo com acerto pago depois. Reembolso e consumo ficam em linha própria.
+  async function loadParceiros(start, end) {
+    parceiros = []; parceirosFalhou = false;
+    const lista = await sb.rpc('admin_list_professionals', { p_include_inactive: true });
+    if (lista.error) { console.error(lista.error); parceirosFalhou = true; return; }
+    const res = await Promise.all((lista.data || []).filter(p => !p.is_owner).map(async (p) => {
+      const { data, error } = await sb.rpc('admin_professional_statement', { p_professional_id: p.id, p_start: start, p_end: end });
+      if (error) { console.error(error); parceirosFalhou = true; return null; }
+      const soma = (f) => Math.round((data || []).filter(f).reduce((s, l) => s + Number(l.amount || 0), 0) * 100) / 100;
+      const ehComissao = (l) => String(l.kind || '').startsWith('cota_');
+      return { nome: p.display_name || p.name, comissao: soma(ehComissao), outros: soma(l => !ehComissao(l)) };
+    }));
+    parceiros = res.filter(Boolean);
   }
 
   // ---------- PagBank online: recebido × a receber (v29.274.10) ----------
@@ -212,9 +231,11 @@
     // como "absorvida", e nenhuma nunca foi marcada. Só fica de fora a taxa comprovadamente repassada ao cliente.
     const taxaAbsorvida = sumFees(bookings.filter(b => b.fee_passed_to_customer !== true));
     variavel += taxaAbsorvida;
+    const custoParceiros = parceiros.reduce((s, p) => s + p.comissao + p.outros, 0);
+    variavel += custoParceiros;
 
     const expenses = fixo + variavel;
-    return { revenue, tips, courtesyCount, courtesyValue, fixo, variavel, retirada, taxaAbsorvida, expenses, profit: revenue - expenses, net: revenue - expenses - retirada, count: bookings.length };
+    return { revenue, tips, courtesyCount, courtesyValue, fixo, variavel, retirada, taxaAbsorvida, custoParceiros, expenses, profit: revenue - expenses, net: revenue - expenses - retirada, count: bookings.length };
   }
 
   // dia em que a receita acumulada passou a cobrir as despesas do mês
@@ -320,7 +341,7 @@
     if (t.courtesyCount > 0) extraBits.push(`${t.courtesyCount} cortesia${t.courtesyCount === 1 ? '' : 's'} (${money(t.courtesyValue)} não cobrados)`);
     $('fin-metric-revenue-detail').textContent = `${t.count} atendimento${t.count === 1 ? '' : 's'} concluído${t.count === 1 ? '' : 's'}${extraBits.length ? ' · ' + extraBits.join(' · ') : ''}`;
     $('fin-metric-expense').textContent = money(t.expenses);
-    $('fin-metric-expense-detail').textContent = `${money(t.fixo)} fixos · ${money(t.variavel)} variáveis`;
+    $('fin-metric-expense-detail').textContent = `${money(t.fixo)} fixos · ${money(t.variavel)} variáveis${parceirosFalhou ? ' · comissões não carregaram, o lucro está sem esse desconto' : ''}`;
     $('fin-metric-profit').textContent = money(t.profit); document.getElementById('fin-metric-profit').classList.toggle('is-negative', t.profit < 0);
     $('fin-metric-profit-detail').textContent = t.profit >= 0 ? 'antes da sua retirada' : 'prejuízo no mês';
     $('fin-metric-net').textContent = money(t.net); document.getElementById('fin-metric-net').classList.toggle('is-negative', t.net < 0);
@@ -330,19 +351,26 @@
     renderFees();
     renderOnline();
 
-    if (!entries.length && !(t.taxaAbsorvida > 0)) { $('fin-list').innerHTML = '<p class="fin-empty">Nenhum lançamento neste mês ainda.</p>'; return; }
+    const auto = [
+      { nome: 'Taxa da maquininha', detalhe: 'calculada sozinha, pelas vendas no cartão', valor: t.taxaAbsorvida, id: 'taxa' },
+      ...parceiros.flatMap(p => [
+        { nome: `Comissão: ${p.nome}`, detalhe: 'calculada sozinha, pelo extrato da Equipe', valor: p.comissao, id: 'comissao' },
+        { nome: `Reembolso e consumo: ${p.nome}`, detalhe: 'acertado junto com a comissão', valor: p.outros, id: 'parceiro-outros' },
+      ]),
+    ].filter(x => Math.abs(x.valor) >= 0.005);
+    if (!entries.length && !auto.length) { $('fin-list').innerHTML = '<p class="fin-empty">Nenhum lançamento neste mês ainda.</p>'; return; }
 
     const groups = KIND_ORDER.map(k => {
       const list = entries.filter(e => kindOf(e.category) === k);
-      // v29.415.0: a taxa aparece na lista como linha calculada (sem Excluir), para a soma bater com o card de despesas.
-      const taxa = k === 'variavel' ? t.taxaAbsorvida : 0;
-      if (!list.length && !(taxa > 0)) return '';
-      const sum = list.reduce((s, e) => s + Number(e.amount || 0), 0) + taxa;
-      const linhaTaxa = taxa > 0 ? `<div class="fin-row" data-taxa-linha>
+      // v29.415.0: a taxa aparece na lista como linha calculada (sem Excluir); v29.416.0: as comissões também, para a soma bater com o card de despesas.
+      const calculadas = k === 'variavel' ? auto : [];
+      if (!list.length && !calculadas.length) return '';
+      const sum = list.reduce((s, e) => s + Number(e.amount || 0), 0) + calculadas.reduce((s, x) => s + x.valor, 0);
+      const linhasAuto = calculadas.map(x => `<div class="fin-row" data-auto="${x.id}">
           <span class="fin-day">auto</span>
-          <span class="fin-what"><strong>Taxa da maquininha</strong><small>calculada sozinha, pelas vendas no cartão</small></span>
-          <span class="fin-amount">${esc(money(taxa))}</span>
-        </div>` : '';
+          <span class="fin-what"><strong>${esc(x.nome)}</strong><small>${esc(x.detalhe)}</small></span>
+          <span class="fin-amount">${esc(money(x.valor))}</span>
+        </div>`).join('');
       const rows = list.map(e => {
         const d = new Date(`${e.entry_date}T12:00:00`);
         const day = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -354,7 +382,7 @@
           <button class="fin-del" type="button" data-del="${esc(e.id)}">Excluir</button>
         </div>`;
       }).join('');
-      return `<div class="fin-group-title"><span>${esc(KIND_LABEL[k])}</span><b>${esc(money(sum))}</b></div>${linhaTaxa}${rows}`;
+      return `<div class="fin-group-title"><span>${esc(KIND_LABEL[k])}</span><b>${esc(money(sum))}</b></div>${linhasAuto}${rows}`;
     }).join('');
 
     $('fin-list').innerHTML = groups;
