@@ -222,6 +222,7 @@
         <label>Horário<input data-fit-field="start_time" type="time"></label>
       </div>
       <label class="admin-checkbox-row"><input data-fit-field="allow_outside_hours" type="checkbox"> Permitir fora do horário de funcionamento</label>
+      <label class="admin-checkbox-row"><input data-fit-field="allow_overlap" type="checkbox"> Permitir encaixe em cima de outro atendimento <small>(só quando você sabe que faz em menos tempo; a agenda vai mostrar os dois no mesmo horário)</small></label>
       <p class="field-help" data-fit-message></p>
       <div class="espera-fit-actions">
         <button type="button" class="btn primary" data-fit-confirm="${row.id}">Confirmar encaixe</button>
@@ -240,6 +241,19 @@
     box.querySelectorAll('[data-delete]').forEach(b => b.onclick = () => deleteEntry(b.dataset.delete));
   }
 
+  // v29.409.0: "Este período está indisponível" não dizia com quem batia (caso Bruno, 12/12).
+  async function conflictMessage(date, start, duration) {
+    const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const hhmm = (t) => t.slice(0, 5);
+    const from = toMin(start), to = from + duration;
+    const { data, error } = await sb.from('bookings').select('customer_name,start_time,end_time,status').eq('booking_date', date).in('status', ['pending', 'confirmed']).order('start_time');
+    if (error) return '';
+    const hits = (data || []).filter(b => b.start_time && b.end_time && from < toMin(b.end_time) && to > toMin(b.start_time));
+    if (!hits.length) return '';
+    const endLabel = `${String(Math.floor(to / 60)).padStart(2, '0')}:${String(to % 60).padStart(2, '0')}`;
+    return `Este encaixe iria das ${hhmm(start)} às ${endLabel} e bate com ${hits.map(b => `${b.customer_name} (${hhmm(b.start_time)} às ${hhmm(b.end_time)})`).join(' e ')}. Mude o horário ou a duração, ou marque "Permitir encaixe em cima de outro atendimento".`;
+  }
+
   async function confirmFit(id, button) {
     const card = button.closest('.espera-card');
     const field = (name) => card.querySelector(`[data-fit-field="${name}"]`).value;
@@ -252,6 +266,7 @@
     const bookingDate = field('booking_date');
     const startTime = field('start_time');
     const allowOutsideHours = Boolean(card.querySelector('[data-fit-field="allow_outside_hours"]')?.checked);
+    const allowOverlap = Boolean(card.querySelector('[data-fit-field="allow_overlap"]')?.checked);
 
     if (!serviceName) { msg.textContent = 'Informe o serviço.'; return; }
     if (!Number.isFinite(servicePrice) || servicePrice < 0) { msg.textContent = 'Informe um valor válido.'; return; }
@@ -269,9 +284,11 @@
       p_start_time: startTime,
       p_notes: 'Encaixe da lista de espera',
       p_allow_outside_hours: allowOutsideHours,
+      p_allow_overlap: allowOverlap,
     });
     if (error) {
-      msg.textContent = error.message || 'Não foi possível criar o agendamento.';
+      const conflict = /período está indisponível/i.test(error.message || '') ? await conflictMessage(bookingDate, startTime, duration) : '';
+      msg.textContent = conflict || error.message || 'Não foi possível criar o agendamento.';
       button.disabled = false; button.textContent = 'Confirmar encaixe';
       return;
     }

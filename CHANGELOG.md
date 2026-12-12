@@ -1,3 +1,15 @@
+## 29.409.0 — Lista de espera: encaixar em cima de outro atendimento (12/12)
+
+**O que mudou** (`admin-espera-v28.js`)
+- O formulário "Encaixar" da Espera ganhou a caixa "Permitir encaixe em cima de outro atendimento", a mesma que já existia em
+  Agendar e no Remarcar. Continua desmarcada por padrão.
+- Quando o horário bate, a mensagem diz com quem e até que horas iria, em vez de só "Este período está indisponível."
+
+**Por quê**
+- O Juliano tentou encaixar um Corte + Barba Express (65 min) às 15h15: terminaria às 16h20 e havia cliente às 16h00. Ele marcou
+  "fora do horário de funcionamento", que não tem relação com isso, e a tela não dizia o motivo nem dava saída.
+- Teste: `tests/e2e/admin/admin-espera-encaixe.spec.js`.
+
 ## 29.408.0 — Segunda 14/12 aberta com o Dwight só das 14h às 20h (pedido do Juliano, 11/12)
 
 **O que mudou** (dados + `ju-ia-site`)
