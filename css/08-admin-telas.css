@@ -246,12 +246,16 @@
 :where([data-admin-page="financeiro"]) .fin-fees-grid strong{font-size:var(--t-2xl);font-variant-numeric:tabular-nums}
 :where([data-admin-page="financeiro"]) .fin-fees table{width:100%;border-collapse:collapse;font-size:var(--t-base)}
 :where([data-admin-page="financeiro"]) .fin-fees th{text-align:left;font-size:var(--t-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:0 8px 6px 0;border-bottom:1px solid var(--line)}
-:where([data-admin-page="financeiro"]) .fin-fees th.num,:where([data-admin-page="financeiro"]) .fin-fees td.num{text-align:right;font-variant-numeric:tabular-nums;padding-right:0}
+:where([data-admin-page="financeiro"]) .fin-fees th.num,:where([data-admin-page="financeiro"]) .fin-fees td.num{text-align:right;font-variant-numeric:tabular-nums;padding-right:0;padding-left:10px;white-space:nowrap}
 :where([data-admin-page="financeiro"]) .fin-fees td{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);color:var(--muted)}
 :where([data-admin-page="financeiro"]) .fin-fees tr:last-child td{border-bottom:0}
 :where([data-admin-page="financeiro"]) .fin-fees td b{color:var(--text)}
 :where([data-admin-page="financeiro"]) .fin-note{color:var(--muted);font-size:var(--t-sm);margin:10px 0 0}
-@media(max-width:700px){:where([data-admin-page="financeiro"]) .fin-row{grid-template-columns:1fr auto;row-gap:6px}
+@media(max-width:700px){:where([data-admin-page="financeiro"]) #fin-fees th{letter-spacing:0;text-transform:none}
+:where([data-admin-page="financeiro"]) #fin-fees table{font-size:var(--t-sm)}
+:where([data-admin-page="financeiro"]) #fin-fees :is(th,td){padding-right:0}
+:where([data-admin-page="financeiro"]) #fin-fees .num{padding-left:5px}
+:where([data-admin-page="financeiro"]) .fin-row{grid-template-columns:1fr auto;row-gap:6px}
 :where([data-admin-page="financeiro"]) .fin-row .fin-day{grid-column:1/-1}
 :where([data-admin-page="financeiro"]) .fin-row .fin-del{grid-column:2}}
 

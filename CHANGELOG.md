@@ -1,3 +1,13 @@
+## 29.415.0 — Toda taxa de maquininha sai do lucro, sozinha (12/12)
+
+- **O que houve:** o Financeiro só descontava a taxa da venda marcada como "absorvida", e nenhuma foi marcada desde julho: o lucro
+  aparecia maior do que era. Agora desconta todas, menos a comprovadamente repassada ao cliente.
+- **Decidido contra o pedido literal** (lançar o total no último dia do mês): o desconto é calculado venda por venda. O lucro fica certo
+  no meio do mês, ninguém precisa lembrar, e correção numa venda corrige a taxa. Aparece na lista como linha sem Excluir.
+- O quadro dizia "No mês" também no recorte de semana (R$ 41,70 "no mês" contra R$ 42,78 em 7 dias). Agora diz o recorte certo.
+- No celular, as colunas da tabela de taxas grudavam e cortavam a última; agora cabem.
+- Limite conhecido: meses anteriores usam a taxa de hoje (débito 1,5%, crédito 3,6%); a antiga era maior (2,12% e 4,61%).
+
 ## 29.414.0 — Sábado até as 18h (12/12)
 
 - Pedido do Juliano. Sábado passa a fechar às 18h em tudo: Google, rodapé e dados estruturados do site, agenda, JuIA e escala do

@@ -208,8 +208,9 @@
       const k = kindOf(e.category);
       if (k === 'retirada') retirada += v; else if (k === 'fixo') fixo += v; else variavel += v;
     }
-    // taxa de maquininha que VOCÊ absorveu (não repassada) é custo real do mês
-    const taxaAbsorvida = bookings.filter(b => b.fee_passed_to_customer === false).reduce((s, b) => s + feeOf(b), 0);
+    // v29.415.0 — pedido do Juliano (12/12/2026): toda taxa de maquininha sai do lucro. Antes só descontava a venda marcada
+    // como "absorvida", e nenhuma nunca foi marcada. Só fica de fora a taxa comprovadamente repassada ao cliente.
+    const taxaAbsorvida = sumFees(bookings.filter(b => b.fee_passed_to_customer !== true));
     variavel += taxaAbsorvida;
 
     const expenses = fixo + variavel;
@@ -283,11 +284,10 @@
     for (const b of bookings) for (const p of partesPagas(b)) {
       const r = feeRates[p.method];
       if (!r || !r.rate) continue;
-      const m = (byMethod[p.method] ||= { label: r.label, rate: r.rate, qtd: 0, volume: 0, fee: 0, absorvido: 0, indefinido: 0 });
+      const m = (byMethod[p.method] ||= { label: r.label, rate: r.rate, qtd: 0, volume: 0, fee: 0, repassado: 0 });
       const f = taxaDaParte(p);
       m.qtd++; m.volume += p.amount; m.fee += f;
-      if (b.fee_passed_to_customer === false) m.absorvido += f;
-      else if (b.fee_passed_to_customer !== true) m.indefinido += f;
+      if (b.fee_passed_to_customer === true) m.repassado += f;
     }
 
     const rows = Object.values(byMethod).map(m => `<tr>
@@ -298,17 +298,17 @@
       <td class="num"><b>${esc(money(m.fee))}</b></td>
     </tr>`).join('');
 
-    const absorvido = Object.values(byMethod).reduce((s, m) => s + m.absorvido, 0);
-    const indefinido = Object.values(byMethod).reduce((s, m) => s + m.indefinido, 0);
+    const repassado = Object.values(byMethod).reduce((s, m) => s + m.repassado, 0);
+    const periodo = { dia: 'No dia', semana: 'Na semana', mes: 'No mês' }[mode]; // v29.415.0: dizia "No mês" até na visão de semana
 
     box.innerHTML = `<h3>Taxa da maquininha</h3>
       <div class="fin-fees-grid">
         <div><span>Hoje</span><strong>${esc(money(feeToday))}</strong></div>
         <div><span>Últimos 7 dias</span><strong>${esc(money(feeWeek))}</strong></div>
-        <div><span>No mês</span><strong>${esc(money(feeMonth))}</strong></div>
+        <div><span>${periodo}</span><strong data-taxa-periodo>${esc(money(feeMonth))}</strong></div>
       </div>
       <table><thead><tr><th>Modalidade</th><th class="num">Qtd</th><th class="num">Volume</th><th class="num">Taxa</th><th class="num">Descontado</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="fin-note">${absorvido > 0 ? `Deste total, <b class="fin-strong">${esc(money(absorvido))}</b> saiu do seu bolso (taxa não repassada) e já entra como despesa no lucro.` : 'Nenhuma taxa marcada como absorvida por você neste mês.'}${indefinido > 0 ? ` Há <b class="fin-strong">${esc(money(indefinido))}</b> em atendimentos sem essa informação — a partir de agora o sistema pergunta ao concluir.` : ''}</p>`;
+      <p class="fin-note">Já descontada do lucro, venda por venda. Não precisa lançar em despesas.${repassado > 0 ? ` <b class="fin-strong">${esc(money(repassado))}</b> foi repassado ao cliente e não entra como custo.` : ''}</p>`;
   }
 
   function render() {
@@ -330,12 +330,19 @@
     renderFees();
     renderOnline();
 
-    if (!entries.length) { $('fin-list').innerHTML = '<p class="fin-empty">Nenhum lançamento neste mês ainda.</p>'; return; }
+    if (!entries.length && !(t.taxaAbsorvida > 0)) { $('fin-list').innerHTML = '<p class="fin-empty">Nenhum lançamento neste mês ainda.</p>'; return; }
 
     const groups = KIND_ORDER.map(k => {
       const list = entries.filter(e => kindOf(e.category) === k);
-      if (!list.length) return '';
-      const sum = list.reduce((s, e) => s + Number(e.amount || 0), 0);
+      // v29.415.0: a taxa aparece na lista como linha calculada (sem Excluir), para a soma bater com o card de despesas.
+      const taxa = k === 'variavel' ? t.taxaAbsorvida : 0;
+      if (!list.length && !(taxa > 0)) return '';
+      const sum = list.reduce((s, e) => s + Number(e.amount || 0), 0) + taxa;
+      const linhaTaxa = taxa > 0 ? `<div class="fin-row" data-taxa-linha>
+          <span class="fin-day">auto</span>
+          <span class="fin-what"><strong>Taxa da maquininha</strong><small>calculada sozinha, pelas vendas no cartão</small></span>
+          <span class="fin-amount">${esc(money(taxa))}</span>
+        </div>` : '';
       const rows = list.map(e => {
         const d = new Date(`${e.entry_date}T12:00:00`);
         const day = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -347,7 +354,7 @@
           <button class="fin-del" type="button" data-del="${esc(e.id)}">Excluir</button>
         </div>`;
       }).join('');
-      return `<div class="fin-group-title"><span>${esc(KIND_LABEL[k])}</span><b>${esc(money(sum))}</b></div>${rows}`;
+      return `<div class="fin-group-title"><span>${esc(KIND_LABEL[k])}</span><b>${esc(money(sum))}</b></div>${linhaTaxa}${rows}`;
     }).join('');
 
     $('fin-list').innerHTML = groups;
