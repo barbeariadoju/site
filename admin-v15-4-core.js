@@ -126,7 +126,10 @@
     // v29.188.0 — prêmio da fidelidade abatido no card (antes somava o serviço cheio no Total)
     const ld=x.courtesy?0:Math.min(Number(x.loyalty_discount||0),s);
     let pay='';
-    if(x.payment_method){
+    if(Array.isArray(x.payment_split)&&x.payment_split.length){
+      // v29.411.0 — pagamento dividido: quanto foi em cada forma.
+      pay=` · ${x.payment_split.map(p=>`${esc(PAYMENT_LABELS[p.method]||p.method)} ${money(p.amount)}`).join(' + ')}`;
+    }else if(x.payment_method){
       const hasSplit=x.products_payment_method&&x.products_payment_method!==x.payment_method;
       // v29.383.0 — a prazo: o card diz que está a receber e até quando (troca a forma no Editar quando pagar).
       const serviceLabel=x.payment_method==='prazo'?`<b style="color:var(--gold2)">A receber${x.payment_due_date?` até ${esc(String(x.payment_due_date).slice(8,10))}/${esc(String(x.payment_due_date).slice(5,7))}`:''}</b>`:esc(PAYMENT_LABELS[x.payment_method]||x.payment_method);

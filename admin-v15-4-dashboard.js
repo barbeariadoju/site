@@ -206,6 +206,7 @@
     const serv=completed.reduce((a,x)=>a+servicoLiquido(x),0),prod=completed.reduce((a,x)=>a+Number(x.products_price||0),0);
     const porForma={};
     completed.forEach(x=>{
+      if(Array.isArray(x.payment_split)&&x.payment_split.length){x.payment_split.forEach(p=>{porForma[p.method]=(porForma[p.method]||0)+Number(p.amount||0)});return} // v29.411.0
       const pm=x.payment_method||'(sem registro)';porForma[pm]=(porForma[pm]||0)+servicoLiquido(x);
       const ppm=x.products_payment_method||x.payment_method||'(sem registro)';porForma[ppm]=(porForma[ppm]||0)+Number(x.products_price||0);
     });

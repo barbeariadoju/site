@@ -369,11 +369,70 @@
     const prazoWrap=prazo?`<div data-prazo-wrap ${current==='prazo'?'':'hidden'} style="margin-top:8px"><label class="field-help" style="display:block">Paga até qual dia? <input type="date" data-prazo-date class="checkout-input" style="margin-top:4px"></label><small class="field-help">O comprovante sai com o valor, essa data e a chave Pix. Quando ele pagar, troque a forma no Editar do card.</small></div>`:''
     return `<div class="payment-method-grid" data-payment-picker>${methods.map(([v,l])=>`<button type="button" data-payment-option="${v}" class="${current===v?'is-selected':''}">${l}</button>`).join('')}</div>${prazoWrap}`
   }
+  // v29.411.0 — pagamento dividido (caso Pedro, 12/12/2026: 3 luzes; um pagou no Pix, um no crédito, um em dinheiro).
+  // Uma linha por pessoa ou forma. O total é repartido igual; valor digitado fica preso e o resto se ajusta nas outras.
+  // O servidor confere a soma de novo. Vive dentro do slot de pagamento, do Concluir e do Editar.
+  function mountSplitPayment(slot,{partes=null,quantas=()=>2,onToggle=()=>{},onChange=()=>{}}={}){
+    const box=document.createElement('div');box.setAttribute('data-split-pay','');slot.appendChild(box);
+    const cents=v=>Math.round(Number(String(v||'').replace(',','.'))*100)||0;
+    const FORMAS=[['','Forma…'],['pix','Pix'],['debito','Débito'],['credito','Crédito'],['dinheiro','Dinheiro']];
+    let total=0,rows=Array.isArray(partes)&&partes.length>1?partes.map(p=>({method:p.method,c:cents(p.amount),fixo:true})):null;
+    const repartir=()=>{
+      const livres=rows.filter(r=>!r.fixo);if(!livres.length)return;
+      const resto=Math.max(0,total-rows.filter(r=>r.fixo).reduce((a,r)=>a+r.c,0)),base=Math.floor(resto/livres.length);
+      livres.forEach((r,i)=>{r.c=base+(i<resto-base*livres.length?1:0)});
+    };
+    const situacao=()=>{
+      const falta=total-rows.reduce((a,r)=>a+r.c,0);
+      return falta===0?`Fecha com o total de ${money(total/100)}.`:falta>0?`Faltam ${money(falta/100)} para fechar ${money(total/100)}.`:`Passou ${money(-falta/100)} do total de ${money(total/100)}.`;
+    };
+    const atualizar=(menos=null)=>{
+      if(!rows)return;repartir();
+      box.querySelectorAll('[data-split-valor]').forEach((el,i)=>{if(el!==menos)el.value=(rows[i].c/100).toFixed(2)});
+      const s=box.querySelector('[data-split-status]');s.textContent=situacao();s.style.color=s.textContent.startsWith('Fecha')?'#8fd694':'var(--gold2)';
+    };
+    const desenhar=()=>{
+      if(!rows){box.innerHTML='<button type="button" class="checkout-split-toggle" data-split-open>▸ Dividir entre mais de uma forma ou pessoa</button>';return}
+      box.innerHTML=`<h3 class="checkout-h3">Pagamento dividido</h3>${rows.map((r,i)=>`<div class="split-row"><select data-split-forma="${i}" aria-label="Forma da parte ${i+1}">${FORMAS.map(([v,l])=>`<option value="${v}" ${r.method===v?'selected':''}>${l}</option>`).join('')}</select><input type="number" inputmode="decimal" min="0" step="0.01" data-split-valor="${i}" aria-label="Valor da parte ${i+1}"><button type="button" data-split-remove="${i}" aria-label="Tirar a parte ${i+1}" ${rows.length<3?'hidden':''}>×</button></div>`).join('')}<small class="field-help" data-split-status aria-live="polite" style="display:block"></small><button type="button" class="checkout-split-toggle" data-split-add ${rows.length>9?'hidden':''}>+ Outra parte</button><button type="button" class="checkout-split-toggle" data-split-close>Voltar para uma forma só</button>`;
+      atualizar();
+    };
+    box.addEventListener('click',e=>{
+      const b=e.target.closest('button');if(!b)return;
+      if(b.hasAttribute('data-split-open')){rows=Array.from({length:Math.min(10,Math.max(2,quantas()))},()=>({method:'',c:0,fixo:false}));onToggle(true)}
+      else if(b.hasAttribute('data-split-close')){rows=null;onToggle(false)}
+      else if(b.hasAttribute('data-split-add'))rows.push({method:'',c:0,fixo:false});
+      else if(b.hasAttribute('data-split-remove')){rows.splice(Number(b.dataset.splitRemove),1);if(rows.every(r=>r.fixo))rows[rows.length-1].fixo=false}
+      desenhar();onChange();
+    });
+    box.addEventListener('change',e=>{const s=e.target.closest('[data-split-forma]');if(s)rows[Number(s.dataset.splitForma)].method=s.value});
+    box.addEventListener('input',e=>{const i=e.target.closest('[data-split-valor]');if(!i)return;const r=rows[Number(i.dataset.splitValor)];r.fixo=i.value!=='';r.c=cents(i.value);atualizar(i)});
+    desenhar();
+    return {
+      ativo:()=>Boolean(rows),
+      total:v=>{total=Math.round(Number(v||0)*100);atualizar(document.activeElement?.matches?.('[data-split-valor]')?document.activeElement:null)},
+      fechar:()=>{if(rows){rows=null;desenhar()}},
+      ler:()=>{
+        if(rows.some(r=>!r.method))return {erro:'Escolha a forma de cada parte do pagamento dividido.'};
+        if(rows.some(r=>r.c<=0))return {erro:'Cada parte do pagamento dividido precisa ter um valor.'};
+        if(rows.reduce((a,r)=>a+r.c,0)!==total)return {erro:`O pagamento dividido não fecha. ${situacao()}`};
+        return {partes:rows.map(r=>({method:r.method,amount:r.c/100}))};
+      },
+    };
+  }
+  // Quantas linhas abrir: o serviço que mais se repete (3 luzes = 3 pessoas), no mínimo 2.
+  const pessoasNoServico=modal=>Math.max(2,...Object.values(readChecklistServices(modal).reduce((a,s)=>({...a,[s.name]:(a[s.name]||0)+1}),{})));
+  // v29.411.0 — o motivo da recusa vem no corpo da resposta; o supabase-js só entrega "non-2xx" em error.message.
+  async function motivoDaRecusa(data,error){
+    if(data?.error)return String(data.error);
+    try{const b=await error?.context?.clone?.().json();if(b?.error)return String(b.error)}catch(_){}
+    const m=String(error?.message||'');
+    return m.includes('non-2xx')?'':m;
+  }
   function ensureModalStyles(){
     if(document.getElementById('booking-modals-style'))return;
     const style=document.createElement('style');
     style.id='booking-modals-style';
-    style.textContent='.payment-method-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}.payment-method-grid button{border:1px solid rgba(240,201,135,.28);background:#141414;color:#f3f3f3;border-radius:14px;padding:14px 10px;font:inherit;font-weight:700;cursor:pointer}.payment-method-grid button:hover{border-color:var(--gold);color:var(--gold2)}.payment-method-grid button[data-payment="fidelidade"],.payment-method-grid button[data-payment-option="fidelidade"],.payment-method-grid button[data-payment-option="prazo"]{grid-column:1/-1}.payment-method-grid button.is-selected{border-color:var(--gold);background:rgba(240,201,135,.12);color:var(--gold2)}.products-modal-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0}.products-modal-option{display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 10px;cursor:pointer;font-size:var(--t-base)}.products-modal-option:has(input:checked){border-color:var(--gold);background:rgba(240,201,135,.08)}.products-modal-option small{display:block;color:#999}.booking-edit-card{max-height:88vh;overflow:auto}@media(max-width:600px){.products-modal-grid{grid-template-columns:1fr}}.checkout-total strong{display:block;color:var(--gold2);font-size:var(--t-lg);line-height:1.15;white-space:nowrap}.checkout-total small{display:block;color:#9a9a9a;font-size:var(--t-xs);margin-top:2px}.checkout-total em{display:block;color:#8fd694;font-style:normal;font-size:var(--t-xs);margin-top:1px}.checkout-footer{position:sticky;bottom:-1px;z-index:6;display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,#1b1712,#0f0c09);border:1px solid rgba(240,201,135,.4);border-radius:13px;padding:8px 12px;margin-top:16px;box-shadow:0 -8px 22px rgba(0,0,0,.55)}.checkout-footer .checkout-total{flex:1;min-width:0;padding:0;margin:0}.checkout-footer [data-payment-confirm]{width:auto;white-space:nowrap;padding:11px 18px;font-size:var(--t-base);margin:0}.booking-edit-card h3{font-size:var(--t-md);margin:14px 0 6px}.booking-edit-card .payment-method-grid{gap:8px;margin-top:6px}.booking-edit-card .payment-method-grid button{padding:10px 8px;font-size:var(--t-base);border-radius:12px}.checkout-split-toggle{display:block;background:none;border:none;color:#999;font:inherit;font-size:var(--t-sm);cursor:pointer;padding:8px 0 0;text-align:left}.checkout-split-toggle:hover{color:var(--gold2)}@keyframes bdj-payment-flash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px rgba(240,201,135,.6)}}.payment-flash{animation:bdj-payment-flash 1s ease 2;border-radius:14px}';
+    style.textContent='.split-row{display:flex;gap:8px;margin-top:8px}.split-row[hidden]{display:none}.split-row select,.split-row input{flex:1 1 0;min-width:0;min-height:44px;border:1px solid rgba(240,201,135,.28);background:#141414;color:#f3f3f3;border-radius:12px;padding:8px 10px;font:inherit;font-size:16px}.split-row button{flex:0 0 44px;min-height:44px;border:1px solid rgba(255,255,255,.14);background:none;color:#bbb;border-radius:12px;font-size:20px;cursor:pointer}.split-row button[hidden]{display:none}.payment-method-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}.payment-method-grid button{border:1px solid rgba(240,201,135,.28);background:#141414;color:#f3f3f3;border-radius:14px;padding:14px 10px;font:inherit;font-weight:700;cursor:pointer}.payment-method-grid button:hover{border-color:var(--gold);color:var(--gold2)}.payment-method-grid button[data-payment="fidelidade"],.payment-method-grid button[data-payment-option="fidelidade"],.payment-method-grid button[data-payment-option="prazo"]{grid-column:1/-1}.payment-method-grid button.is-selected{border-color:var(--gold);background:rgba(240,201,135,.12);color:var(--gold2)}.products-modal-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0}.products-modal-option{display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 10px;cursor:pointer;font-size:var(--t-base)}.products-modal-option:has(input:checked){border-color:var(--gold);background:rgba(240,201,135,.08)}.products-modal-option small{display:block;color:#999}.booking-edit-card{max-height:88vh;overflow:auto}@media(max-width:600px){.products-modal-grid{grid-template-columns:1fr}}.checkout-total strong{display:block;color:var(--gold2);font-size:var(--t-lg);line-height:1.15;white-space:nowrap}.checkout-total small{display:block;color:#9a9a9a;font-size:var(--t-xs);margin-top:2px}.checkout-total em{display:block;color:#8fd694;font-style:normal;font-size:var(--t-xs);margin-top:1px}.checkout-footer{position:sticky;bottom:-1px;z-index:6;display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,#1b1712,#0f0c09);border:1px solid rgba(240,201,135,.4);border-radius:13px;padding:8px 12px;margin-top:16px;box-shadow:0 -8px 22px rgba(0,0,0,.55)}.checkout-footer .checkout-total{flex:1;min-width:0;padding:0;margin:0}.checkout-footer [data-payment-confirm]{width:auto;white-space:nowrap;padding:11px 18px;font-size:var(--t-base);margin:0}.booking-edit-card h3{font-size:var(--t-md);margin:14px 0 6px}.booking-edit-card .payment-method-grid{gap:8px;margin-top:6px}.booking-edit-card .payment-method-grid button{padding:10px 8px;font-size:var(--t-base);border-radius:12px}.checkout-split-toggle{display:block;background:none;border:none;color:#999;font:inherit;font-size:var(--t-sm);cursor:pointer;padding:8px 0 0;text-align:left}.checkout-split-toggle:hover{color:var(--gold2)}@keyframes bdj-payment-flash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px rgba(240,201,135,.6)}}.payment-flash{animation:bdj-payment-flash 1s ease 2;border-radius:14px}';
     document.head.appendChild(style);
   }
   // Serviço editável já no "Concluir" (não só no "Editar" depois) — pedido do Juliano
@@ -622,6 +681,7 @@
         }
         loyaltyPick.innerHTML=`<h3 style="margin:12px 0 4px">Qual serviço é o prêmio da fidelidade?</h3><div class="products-modal-grid">${services.map((s,i)=>`<label class="products-modal-option"><input type="radio" name="loyalty-free" value="${esc(s.name)}" ${i===0?'checked':''}><span><strong>${esc(s.name)}</strong><small>${money(s.price)} por conta da fidelidade</small></span></label>`).join('')}</div><h3 style="margin:12px 0 4px">Como foi pago o restante?</h3>${restPickerHtml()}`;
       };
+      let splitPay=null;
       const renderTotal=()=>{
         renderLoyaltyPick();
         const free=loyaltyFreeService();
@@ -639,8 +699,9 @@
         totalBox.innerHTML=`<div class="checkout-total"><strong>Total a cobrar: ${money(due)}</strong><small>${isCourtesy?'cortesia (serviço R$ 0)':`serviços ${money(svShow)}`}${premio>0&&!isCourtesy?` · fidelidade −${money(premio)} (${esc(free.name)})`:''}${desconto>0?(clubeValor>0?` · coberto pelo Clube do Ju −${money(desconto)}`:` · desconto −${money(desconto)}${selectedDiscountPct?` (${selectedDiscountPct}%)`:''}`):''} · produtos ${money(pr)}${credito>0?` · crédito pago a mais +${money(credito)}`:''}${paidValue>0?` · <em style="display:inline">pago online (${paidLabel}) −${money(paidValue)}</em>`:''}</small></div>`;
         // v29.271.0 — o botão diz o que vai gravar: "Concluir · Pix ✓" (ver a forma pré-marcada lá embaixo).
         const formaNome={pix:'Pix',debito:'Débito',credito:'Crédito',dinheiro:'Dinheiro',fidelidade:'Fidelidade',prazo:'A prazo'}[selectedPayment];
+        splitPay?.total(due);
         const btnOk=modal.querySelector('[data-payment-confirm]');
-        if(btnOk)btnOk.textContent=formaNome&&!isCourtesy?`Concluir · ${formaNome} ✓`:'Concluir ✓';
+        if(btnOk)btnOk.textContent=splitPay?.ativo()&&!isCourtesy?'Concluir ✓':formaNome&&!isCourtesy?`Concluir · ${formaNome} ✓`:'Concluir ✓';
       };
       const onRestClick=e=>{const btn=e.target.closest('[data-rest-option]');if(!btn)return;selectedRestPayment=selectedRestPayment===btn.dataset.restOption?'':btn.dataset.restOption;loyaltyPick.querySelectorAll('[data-rest-option]').forEach(b=>b.classList.toggle('is-selected',b.dataset.restOption===selectedRestPayment));renderTotal()};
       loyaltyPick.addEventListener('click',onRestClick);
@@ -682,7 +743,7 @@
           const soDeclarado=!!(fresh.prepay_declared_at&&!fresh.prepay_confirmed_at);
           if(jaPago&&!prepaid){
             slot.innerHTML='<p class="privacy-note" style="margin:4px 0 8px">Este cliente já pagou antecipado no Pix (confirmado por você) — forma de pagamento preenchida.</p>'+paymentPickerHtml('pix',true);
-            selectedPayment='pix';
+            selectedPayment='pix';splitPay?.fechar();splitPay=null;renderTotal();
           }else if(soDeclarado){
             slot.insertAdjacentHTML('afterbegin','<p class="privacy-note" style="margin:4px 0 8px;color:var(--gold2);font-weight:700">Este cliente diz ter pago por Pix e você ainda não confirmou o recebimento. Confira o extrato antes de concluir.</p>');
           }
@@ -712,9 +773,23 @@
       const onCancel=()=>finish(null);
       const paymentSlot=modal.querySelector('[data-payment-slot]');
       const productsPaymentSlot=modal.querySelector('[data-products-payment-slot]');
+      // v29.411.0 — dividir não existe para quem já pagou tudo antes (Pix antecipado, link) nem com vale-presente.
+      if(!paidRow&&!(prepaid&&!sinalPago)&&!booking.gift_card_id){
+        splitPay=mountSplitPayment(paymentSlot,{quantas:()=>pessoasNoServico(modal),onChange:()=>renderTotal(),onToggle:aberto=>{
+          if(!aberto)return;
+          selectedPayment='';pagamentoTocado=true;
+          paymentSlot.querySelector('[data-payment-hint]')?.remove();
+          paymentSlot.querySelectorAll('[data-payment-option]').forEach(b=>b.classList.remove('is-selected'));
+          {const w=paymentSlot.querySelector('[data-prazo-wrap]');if(w)w.hidden=true}
+          {const warn=paymentSlot.querySelector('[data-loyalty-warn]');if(warn)warn.hidden=true}
+          if(!splitWrap.hidden)onSplitToggle();
+        }});
+        renderTotal();
+      }
       const onPaymentClick=e=>{
         const btn=e.target.closest('[data-payment-option]');
         if(!btn)return;
+        splitPay?.fechar();
         selectedPayment=selectedPayment===btn.dataset.paymentOption?'':btn.dataset.paymentOption;
         pagamentoTocado=true;paymentSlot.querySelector('[data-payment-hint]')?.remove();
         paymentSlot.querySelectorAll('[data-payment-option]').forEach(b=>b.classList.toggle('is-selected',b.dataset.paymentOption===selectedPayment));
@@ -737,7 +812,13 @@
         const clubeCobreTudo=clubeValor>0&&!isCourtesy&&svTotal-clubeValor<=0&&!readChecklistProducts(modal).length;
         // v29.88.0 (pedido do Juliano, 28/08): faltou pagamento → além do aviso, a tela rola
         // sozinha até a seção e ela pisca — ele só escolhe e finaliza, sem procurar onde é.
-        if(!selectedPayment&&!isCourtesy&&!clubeCobreTudo){
+        let partesDivididas=null;
+        if(splitPay?.ativo()&&!isCourtesy&&!clubeCobreTudo){
+          const r=splitPay.ler();
+          if(r.erro){alert(r.erro);paymentSlot.scrollIntoView({behavior:'smooth',block:'center'});return}
+          partesDivididas=r.partes;
+        }
+        if(!selectedPayment&&!partesDivididas&&!isCourtesy&&!clubeCobreTudo){
           alert('Escolha a forma de pagamento (ou marque Cortesia se for por conta da casa).');
           paymentSlot.scrollIntoView({behavior:'smooth',block:'center'});
           paymentSlot.classList.remove('payment-flash');void paymentSlot.offsetWidth;paymentSlot.classList.add('payment-flash');
@@ -770,7 +851,8 @@
           professional_id:selectedProf||null,
           payment:isCourtesy?(selectedPayment||''):(selectedPayment==='fidelidade'&&freeSvc&&services.length>=2?selectedRestPayment:selectedPayment),
           loyalty_free_service:(!isCourtesy&&freeSvc)?{name:freeSvc.name,price:Number(freeSvc.price||0)}:null,
-          products_payment_method:selectedProductsPayment||null,
+          products_payment_method:partesDivididas?null:selectedProductsPayment||null,
+          payment_split:partesDivididas,
           payment_due_date:dueDate||null,
           products:readChecklistProducts(modal),
           service:{name:services.map(s=>s.name).join(' + '),price:services.reduce((a,s)=>a+s.price,0),duration_minutes:services.reduce((a,s)=>a+s.duration,0)},
@@ -839,7 +921,9 @@
       const editStyleInput=modal.querySelector('[data-style-notes]');
       const editStylePrefill=(typeof styleTextFor==='function')?styleTextFor(booking.customer_phone):'';
       editStyleInput.value=editStylePrefill;
-      let selectedPayment=booking.payment_method||'',selectedProductsPayment=booking.products_payment_method||'';
+      const temDivisao=Array.isArray(booking.payment_split)&&booking.payment_split.length>1;
+      let selectedPayment=temDivisao?'':booking.payment_method||'',selectedProductsPayment=booking.products_payment_method||'';
+      if(temDivisao)modal.querySelectorAll('[data-payment-slot] [data-payment-option]').forEach(b=>b.classList.remove('is-selected'));
       // v29.84.0 — caso raro recolhido por padrão; abre já expandido se o registro tem
       // pagamento de produto diferente gravado (senão o dado ficaria invisível ao editar).
       const splitToggle=modal.querySelector('[data-split-toggle]');
@@ -857,9 +941,26 @@
       const onCancel=()=>finish(null);
       const paymentSlot=modal.querySelector('[data-payment-slot]');
       const productsPaymentSlot=modal.querySelector('[data-products-payment-slot]');
+      // v29.411.0 — mesma divisão do Concluir. O total espelha o servidor: líquido − prêmio + produtos + crédito − sinal.
+      const sinal=booking.prepay_confirmed_at?Number(booking.prepay_amount||0):0;
+      const totalEditado=()=>{
+        const cheio=readChecklistServices(modal).reduce((a,s)=>a+Number(s.price||0),0);
+        const liquido=Math.max(0,cheio-Number(booking.discount_amount||0));
+        return Math.max(0,Math.max(0,liquido-Number(booking.loyalty_discount||0))+readChecklistProducts(modal).reduce((a,p)=>a+Number(p.price||0),0)+Number(booking.credit_amount||0)-sinal);
+      };
+      const podeDividir=!booking.courtesy&&!booking.gift_card_id&&!(booking.prepay_confirmed_at&&!sinal)&&!(booking.payments||[]).some(p=>p&&p.status==='paid');
+      const splitPay=podeDividir?mountSplitPayment(paymentSlot,{partes:temDivisao?booking.payment_split:null,quantas:()=>pessoasNoServico(modal),onChange:()=>splitPay?.total(totalEditado()),onToggle:aberto=>{
+        if(!aberto)return;
+        selectedPayment='';paymentSlot.querySelectorAll('[data-payment-option]').forEach(b=>b.classList.remove('is-selected'));
+        if(!splitWrap.hidden)onSplitToggle();
+      }}):null;
+      const onItensMudam=()=>splitPay?.total(totalEditado());
+      onItensMudam();
+      modal.addEventListener('change',onItensMudam);
       const onPaymentClick=e=>{
         const btn=e.target.closest('[data-payment-option]');
         if(!btn)return;
+        splitPay?.fechar();
         selectedPayment=selectedPayment===btn.dataset.paymentOption?'':btn.dataset.paymentOption;
         paymentSlot.querySelectorAll('[data-payment-option]').forEach(b=>b.classList.toggle('is-selected',b.dataset.paymentOption===selectedPayment));
         {const warn=paymentSlot.querySelector('[data-loyalty-warn]');if(warn)warn.hidden=selectedPayment!=='fidelidade'}
@@ -873,7 +974,14 @@
       const onSave=()=>{
         const services=readChecklistServices(modal);
         if(!services.length){alert('Selecione ao menos um serviço.');return}
+        let partesDivididas=null;
+        if(splitPay?.ativo()){
+          const r=splitPay.ler();
+          if(r.erro){alert(r.erro);paymentSlot.scrollIntoView({behavior:'smooth',block:'center'});return}
+          partesDivididas=r.partes;
+        }else if(temDivisao&&!selectedPayment){alert('Escolha a forma de pagamento.');paymentSlot.scrollIntoView({behavior:'smooth',block:'center'});return}
         finish({
+          payment_split:partesDivididas,
           service:{name:services.map(s=>s.name).join(' + '),price:services.reduce((a,s)=>a+s.price,0),duration_minutes:services.reduce((a,s)=>a+s.duration,0)},
           products:readChecklistProducts(modal),
           payment_method:selectedPayment||null,
@@ -884,7 +992,7 @@
       };
       const cancelEls=modal.querySelectorAll('[data-edit-cancel]');
       const saveEl=modal.querySelector('[data-edit-save]');
-      function cleanup(){cancelEls.forEach(el=>el.removeEventListener('click',onCancel));paymentSlot.removeEventListener('click',onPaymentClick);productsPaymentSlot.removeEventListener('click',onProductsPaymentClick);saveEl.removeEventListener('click',onSave);splitToggle.removeEventListener('click',onSplitToggle)}
+      function cleanup(){cancelEls.forEach(el=>el.removeEventListener('click',onCancel));paymentSlot.removeEventListener('click',onPaymentClick);productsPaymentSlot.removeEventListener('click',onProductsPaymentClick);saveEl.removeEventListener('click',onSave);modal.removeEventListener('change',onItensMudam);splitToggle.removeEventListener('click',onSplitToggle)}
       cancelEls.forEach(el=>el.addEventListener('click',onCancel));
       paymentSlot.addEventListener('click',onPaymentClick);
       productsPaymentSlot.addEventListener('click',onProductsPaymentClick);
@@ -901,10 +1009,11 @@
     try{
       const body={booking_id:id,service:result.service,selected_products:result.products};
       // v29.383.0 — 'prazo' sem troca não reenvia (o servidor exigiria a data de novo).
-      if(result.payment_method&&!(result.payment_method==='prazo'&&booking.payment_method==='prazo'))body.payment_method=result.payment_method;
-      if(result.products_payment_method)body.products_payment_method=result.products_payment_method;
+      if(result.payment_split)body.payment_split=result.payment_split;
+      else if(result.payment_method&&!(result.payment_method==='prazo'&&booking.payment_method==='prazo'))body.payment_method=result.payment_method;
+      if(result.products_payment_method&&!result.payment_split)body.products_payment_method=result.products_payment_method;
       const {data,error}=await sb.functions.invoke('admin-booking-status',{body});
-      if(error||data?.error){alert(data?.error||error?.message||'Não foi possível salvar as alterações.');return}
+      if(error||data?.error){alert(await motivoDaRecusa(data,error)||'Não foi possível salvar as alterações.');return}
       // v29.220.0 — mesma regra do Concluir: só grava o "Como foi feito" se o texto mudou.
       if(result.style_notes!==result.style_prefill&&booking.customer_phone){
         const {data:styleRes,error:styleErr}=await sb.rpc('admin_set_customer_style',{p_phone:booking.customer_phone,p_style:result.style_notes,p_name:booking.customer_name||null});
@@ -914,12 +1023,13 @@
     }finally{if(trigger&&trigger.isConnected){trigger.disabled=false;trigger.textContent=oldText}}
   }
   async function setStatus(id,status,trigger=null){
-    let paymentMethod=null,completionProducts=null,completionService=null,completionProductsPayment=null,completionRequestGoogleReview=null,completionMarkGoogleReviewed=false,completionLoyaltyDelta=0,completionVisitNumber=0,completionTipAmount=0,completionCreditAmount=0,completionClientNote='',completionCourtesy=false,completionClubCoverage=false,completionCourtesyReason='',completionLoyaltyFree=null,completionDiscount=null,completionStyle=null,completionStylePrefill='',completionDueDate=null,completionProfessional=null;
+    let paymentMethod=null,completionProducts=null,completionService=null,completionProductsPayment=null,completionRequestGoogleReview=null,completionMarkGoogleReviewed=false,completionLoyaltyDelta=0,completionVisitNumber=0,completionTipAmount=0,completionCreditAmount=0,completionClientNote='',completionCourtesy=false,completionClubCoverage=false,completionCourtesyReason='',completionLoyaltyFree=null,completionDiscount=null,completionStyle=null,completionStylePrefill='',completionDueDate=null,completionProfessional=null,completionSplit=null;
     if(status==='completed'){
       const booking=allBookings.find(x=>x.id===id);
       const choice=await choosePaymentMethod(booking||{});
       if(!choice)return;
       paymentMethod=choice.payment;
+      completionSplit=choice.payment_split||null;
       completionDueDate=choice.payment_due_date||null;
       completionDiscount=choice.discount||null;
       completionLoyaltyFree=choice.loyalty_free_service||null;
@@ -947,7 +1057,8 @@
     if(button){button.disabled=true;button.textContent=({cancelled:'Cancelando…',completed:'Concluindo…',no_show:'Salvando…',confirmed:'Confirmando…'})[status]||'Salvando…'}
     try{
       const body={booking_id:id,status};
-      if(paymentMethod)body.payment_method=paymentMethod;
+      if(completionSplit)body.payment_split=completionSplit;
+      else if(paymentMethod)body.payment_method=paymentMethod;
       if(completionProfessional&&completionProfessional!==booking?.professional_id)body.professional_id=completionProfessional;
       if(paymentMethod==='prazo'&&completionDueDate)body.payment_due_date=completionDueDate;
       if(completionLoyaltyFree)body.loyalty_free_service=completionLoyaltyFree;
@@ -978,7 +1089,7 @@
       // v29.162.0: desconto manual (vai sempre na conclusão; amount 0 = sem desconto)
       if(completionDiscount)body.discount=completionDiscount;
       const {data,error}=await sb.functions.invoke('admin-booking-status',{body});
-      if(error||data?.error){const raw=data?.error||error?.message||'';alert(raw.includes('non-2xx')?'Não foi possível concluir esta ação. Atualize a página e tente novamente.':raw||'Não foi possível atualizar o agendamento.');return}
+      if(error||data?.error){alert(await motivoDaRecusa(data,error)||'Não foi possível concluir esta ação. Atualize a página e tente novamente.');return}
       if(data?.extras?.attempted&&!data.extras.applied){alert(`Atendimento concluído, mas os extras (pontos de fidelidade / nº da visita) NÃO foram salvos: ${data.extras.error||'motivo desconhecido'}`)}
       // v29.195.0 — "Como foi feito": só grava se ele mudou o texto (apagar tudo também conta).
       if(status==='completed'&&completionStyle!==null&&completionStyle!==completionStylePrefill&&booking?.customer_phone){

@@ -269,7 +269,7 @@
     const box = $('balcao-today-list');
     const today = isoLocal(new Date());
     const { data, error } = await sb.from('bookings')
-      .select('id,customer_name,service_name,service_price,products_price,selected_products,start_time,payment_method,products_payment_method')
+      .select('id,customer_name,service_name,service_price,products_price,selected_products,start_time,payment_method,products_payment_method,payment_split')
       .eq('channel', 'balcao').eq('booking_date', today)
       .order('start_time', { ascending: true });
     if (error) { box.innerHTML = `${BDJ_UX.falha(error)}`; return; }
@@ -281,7 +281,8 @@
       products.forEach(p => contagem.set(p.name, (contagem.get(p.name) || 0) + 1));
       const productsNote = contagem.size ? ` + ${[...contagem].map(([n, q]) => (q > 1 ? `${q}× ${n}` : n)).join(', ')}` : '';
       const hasSplit = x.products_payment_method && x.products_payment_method !== x.payment_method;
-      const paymentTag = hasSplit
+      const dividido = Array.isArray(x.payment_split) && x.payment_split.length; // v29.411.0
+      const paymentTag = dividido ? [...new Set(x.payment_split.map(p => PAYMENT_LABELS[p.method] || p.method))].join(' + ') : hasSplit
         ? `${PAYMENT_LABELS[x.payment_method] || x.payment_method} + ${PAYMENT_LABELS[x.products_payment_method] || x.products_payment_method}`
         : (PAYMENT_LABELS[x.payment_method] || x.payment_method || '—');
       return `<div class="balcao-log-row"><div><strong>${esc(x.customer_name)}</strong><small>${esc(x.service_name)}${esc(productsNote)} • ${money(Number(x.service_price || 0) + Number(x.products_price || 0))}</small></div><span class="balcao-log-tag">${(x.start_time || '').slice(0, 5)} · ${esc(paymentTag)}</span></div>`;

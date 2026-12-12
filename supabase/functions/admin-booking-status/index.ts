@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { duracaoDoGrupo, erroDaDivisao, formaPrincipal, lerPartes, totalCobrado } from '../_shared/pagamento-dividido.ts'
 
 // Endpoint administrativo (exige Bearer token de sessão) — CORS restrito à mesma allowlist
 // usada em contact-form/ju-ia-site, em vez de aceitar qualquer origem.
@@ -108,11 +109,14 @@ Deno.serve(async (request: Request) => {
     // depois do fato, sem precisar que isso esteja amarrado a "concluir" o atendimento.
     const hasStatusChange = body?.status != null && String(body.status).trim() !== ''
     const status = hasStatusChange ? String(body.status).trim() : ''
-    const paymentMethod = body?.payment_method != null ? String(body.payment_method).trim() : ''
+    // v29.411.0 — pagamento dividido: [{method, amount}]. payment_method passa a ser a forma de maior valor.
+    const divisao = body?.payment_split != null ? lerPartes(body.payment_split) : null
+    if (divisao?.erro) return fail('validation_payment_split', divisao.erro, 400, { requestId })
+    const paymentMethod = divisao ? formaPrincipal(divisao.partes) : body?.payment_method != null ? String(body.payment_method).trim() : ''
     // Forma de pagamento dos PRODUTOS, separada da do serviço (ex.: corte no Pix, água
     // comprada depois no Débito). Opcional — quando ausente, o produto é considerado
     // pago na mesma forma do serviço (nenhum registro antigo precisa ser migrado).
-    const productsPaymentMethod = body?.products_payment_method != null ? String(body.products_payment_method).trim() : ''
+    const productsPaymentMethod = !divisao && body?.products_payment_method != null ? String(body.products_payment_method).trim() : ''
     // Controle manual (checkbox no "Concluir") de pedir avaliação no Google quando o
     // cliente responder satisfeito na pesquisa — o Juliano desmarca pra quem já sabe que
     // avaliou antes. Só um booleano puro, sem "trim" (não é string).
@@ -180,8 +184,8 @@ Deno.serve(async (request: Request) => {
     // Forma de pagamento agora também pode ser corrigida sozinha (sem trocar status) —
     // caso real: atendimento concluído às pressas sem escolher pagamento certo, ou um
     // atendimento que na hora não tinha forma de pagamento definida ainda.
-    const hasPaymentMethodChange = body?.payment_method != null && String(body.payment_method).trim() !== ''
-    const hasProductsPaymentMethodChange = body?.products_payment_method != null && String(body.products_payment_method).trim() !== ''
+    const hasPaymentMethodChange = paymentMethod !== ''
+    const hasProductsPaymentMethodChange = productsPaymentMethod !== ''
 
     // Serviço realmente executado pode diferir do que foi agendado (ex.: cliente pediu
     // outro serviço na hora) — permite corrigir service_name/service_price/duration_minutes
@@ -377,6 +381,26 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    // v29.411.0 — grupo grande (3 luzes = 300 min): ver duracaoDoGrupo.
+    if (serviceUpdate) {
+      const concluido = (hasStatusChange ? status : current.status) === 'completed'
+      const fim = current.completed_at ? new Date(current.completed_at).getTime() : Date.now()
+      const decorridos = (fim - new Date(`${current.booking_date}T${String(current.start_time).slice(0, 5)}:00-03:00`).getTime()) / 60000
+      updatePayload.duration_minutes = duracaoDoGrupo(serviceUpdate.duration_minutes, Number(current.duration_minutes || 0), String(current.start_time), concluido, decorridos)
+    }
+    // v29.411.0 — a divisão tem que fechar com o total; trocar para uma forma só apaga a divisão; e mudar serviço ou
+    // produto sem refazer a divisão é recusado, senão ela ficaria com a soma antiga.
+    const comoFica = { ...current, ...updatePayload }
+    if (divisao) {
+      const erroDivisao = erroDaDivisao(divisao.partes, comoFica)
+      if (erroDivisao) return fail('validation_payment_split', erroDivisao, 400, { requestId, bookingId })
+      updatePayload.payment_split = divisao.partes
+      updatePayload.products_payment_method = null
+    } else if (current.payment_split) {
+      if (hasPaymentMethodChange || comoFica.courtesy) updatePayload.payment_split = null
+      else if (totalCobrado(comoFica) !== totalCobrado(current)) return fail('validation_payment_split', 'O total mudou. Refaça a divisão do pagamento.', 400, { requestId, bookingId })
+    }
+
     const { data: updated, error: updateError } = await admin
       .from('bookings')
       .update(updatePayload)
@@ -437,6 +461,7 @@ Deno.serve(async (request: Request) => {
             service: serviceUpdate ?? undefined,
             products: selectedProducts ?? undefined,
             payment_method: hasPaymentMethodChange ? paymentMethod : undefined,
+            payment_split: divisao ? divisao.partes : undefined,
             products_payment_method: hasProductsPaymentMethodChange ? productsPaymentMethod : undefined,
             // v29.162.0 — desconto manual fica na trilha: quanto abateu, do que, e por quê.
             discount: hasDiscountChange && descontoFinal > 0 ? { amount: descontoFinal, list_price: precoCheio, reason: discountReason || null } : undefined,
@@ -504,6 +529,15 @@ Deno.serve(async (request: Request) => {
       } catch (sharesErr) {
         shares.error = String((sharesErr as { message?: string })?.message || sharesErr)
         console.error('[admin-booking-status] shares_failed', JSON.stringify({ requestId, bookingId, error: shares.error }))
+      }
+    }
+
+    // v29.411.0 — forma corrigida depois de concluir: refaz o dinheiro que o parceiro tem a entregar no dia.
+    if (!hasStatusChange && hasPaymentMethodChange && updated.status === 'completed' && updated.professional_id) {
+      const { data: prof } = await admin.from('professionals').select('is_owner').eq('id', updated.professional_id).maybeSingle()
+      if (prof && !prof.is_owner) {
+        const { error: cashError } = await admin.rpc('refresh_cash_due', { p_professional_id: updated.professional_id, p_date: updated.booking_date })
+        if (cashError) console.error('[admin-booking-status] refresh_cash_due', cashError.message)
       }
     }
 

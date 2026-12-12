@@ -1,3 +1,26 @@
+## 29.411.0 — Pagamento dividido no Concluir e no Editar; grupo com mais de 4 horas somadas (12/12)
+
+**O que houve**
+- Um cliente veio com dois amigos e fizeram 3 luzes: um pagou no Pix, um no crédito e um em dinheiro. O Concluir só aceitava
+  uma forma por atendimento. Editar para 3 luzes também não gravava: a soma dava 300 min, o banco recusava acima de 240, e a
+  tela não dizia o motivo.
+
+**O que mudou** (migração 239 + `admin-booking-status` + `satisfaction-dispatch` + painel)
+- Concluir e Editar: "Dividir entre mais de uma forma ou pessoa". Abre uma linha por pessoa (pelo serviço repetido), reparte o
+  total igual, ajusta o resto quando um valor é digitado e só grava se a soma fechar.
+- `bookings.payment_split` guarda as partes. O servidor confere a soma ao centavo. `payment_method` segue preenchido com a
+  forma de maior valor, para quem lê só aquela coluna.
+- Auditoria da semana: uma linha por parte. Dinheiro a entregar do parceiro, caixa do dia, taxas do Financeiro, card, balcão e
+  comprovante usam a divisão.
+- Duração até 600 min. Atendimento concluído não ocupa mais do que o tempo que passou de verdade.
+- O painel mostra o motivo da recusa do servidor, em vez de "non-2xx".
+
+**Decidido contra o óbvio**
+- Mudar serviço ou produto de um atendimento dividido sem refazer a divisão é recusado: a soma antiga viraria diferença na
+  auditoria, sem ninguém saber de onde veio.
+- A prazo, fidelidade, cortesia, vale-presente e Pix antecipado inteiro não entram na divisão. A tela do parceiro também não
+  divide: grupo com formas diferentes é concluído pelo painel do Juliano.
+
 ## 29.410.0 — Reserva com um dígito errado no telefone; "só pra confirmar" não é pedido novo (12/12)
 
 **O que houve (caso Marcio, 12/12, 13h32)**

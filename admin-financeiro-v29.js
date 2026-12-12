@@ -99,7 +99,7 @@
     $('fin-next').disabled = atCurrent;
 
     const sevenAgo = new Date(); sevenAgo.setDate(sevenAgo.getDate() - 6); sevenAgo.setHours(0, 0, 0, 0);
-    const bookingCols = 'booking_date,service_price,products_price,payment_method,fee_passed_to_customer,tip_amount,courtesy,loyalty_discount';
+    const bookingCols = 'booking_date,service_price,products_price,payment_method,payment_split,fee_passed_to_customer,tip_amount,courtesy,loyalty_discount';
 
     const [entriesRes, bookingsRes, recentRes] = await Promise.all([
       sb.from('finance_entries').select('*').gte('entry_date', start).lte('entry_date', end).order('entry_date', { ascending: false }),
@@ -257,11 +257,12 @@
   // v29.138.0: o prêmio da fidelidade (loyalty_discount) sai da receita — service_price é o
   // preço de tabela, bruto (migration 137). Antes o corte grátis entrava como R$ 40 recebidos.
   const bookingValue = (b) => (b.courtesy ? 0 : Math.max(0, Number(b.service_price || 0) - Number(b.loyalty_discount || 0))) + Number(b.products_price || 0);
-  const feeOf = (b) => {
-    const r = feeRates[b.payment_method];
-    if (!r || !r.rate) return 0;
-    return bookingValue(b) * r.rate / 100;
-  };
+  // v29.411.0 — pagamento dividido: cada parte paga a taxa da própria forma.
+  const partesPagas = (b) => (Array.isArray(b.payment_split) && b.payment_split.length)
+    ? b.payment_split.map(p => ({ method: p.method, amount: Number(p.amount || 0) }))
+    : [{ method: b.payment_method, amount: bookingValue(b) }];
+  const taxaDaParte = (p) => p.amount * (feeRates[p.method]?.rate || 0) / 100;
+  const feeOf = (b) => partesPagas(b).reduce((s, p) => s + taxaDaParte(p), 0);
   const sumFees = (list) => list.reduce((s, b) => s + feeOf(b), 0);
 
   function renderFees() {
@@ -279,12 +280,12 @@
 
     // por modalidade, no mês selecionado
     const byMethod = {};
-    for (const b of bookings) {
-      const r = feeRates[b.payment_method];
+    for (const b of bookings) for (const p of partesPagas(b)) {
+      const r = feeRates[p.method];
       if (!r || !r.rate) continue;
-      const m = (byMethod[b.payment_method] ||= { label: r.label, rate: r.rate, qtd: 0, volume: 0, fee: 0, absorvido: 0, indefinido: 0 });
-      const f = feeOf(b);
-      m.qtd++; m.volume += bookingValue(b); m.fee += f;
+      const m = (byMethod[p.method] ||= { label: r.label, rate: r.rate, qtd: 0, volume: 0, fee: 0, absorvido: 0, indefinido: 0 });
+      const f = taxaDaParte(p);
+      m.qtd++; m.volume += p.amount; m.fee += f;
       if (b.fee_passed_to_customer === false) m.absorvido += f;
       else if (b.fee_passed_to_customer !== true) m.indefinido += f;
     }

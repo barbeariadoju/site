@@ -74,6 +74,8 @@ export type DadosComprovante = {
   observacao?: string
   /** v29.383.0 — pagamento 'prazo': data combinada (YYYY-MM-DD) para o cliente pagar. */
   pagamentoPrazoAte?: string
+  /** v29.411.0 — pagamento dividido entre formas/pessoas. Vazio = uma forma só (pagamentoServico). */
+  pagamentoDividido?: { metodo: string; valor: number }[]
 }
 
 /** v29.383.0 — chave Pix da casa, a mesma que a JuIA passa (ju-ia-site) e a do vale-presente. */
@@ -238,7 +240,13 @@ export const montarCupom = (d: DadosComprovante) => {
   // v29.383.0 — caso Filipe (26/11/2026): corte feito hoje, pagamento combinado para o dia 30. O cupom diz
   // quanto falta, até quando, e traz a chave Pix — o cliente paga direto da conversa, sem precisar pedir.
   const aPrazo = !d.cortesia && String(d.pagamentoServico || '').toLowerCase() === 'prazo'
-  if (aPrazo) {
+  const divisao = d.cortesia ? [] : (d.pagamentoDividido || []).filter((p) => Number(p?.valor) > 0)
+  if (divisao.length > 1) {
+    // v29.411.0 — caso Pedro (12/12/2026): três amigos, três formas. Uma linha por parte.
+    if (sinal > 0) totais.push(`Sinal pago antes, no Pix: -${money(sinal)}`)
+    totais.push(sinal > 0 ? 'Restante pago em partes:' : 'Pago em partes:')
+    for (const p of divisao) totais.push(`${money(p.valor)} ${metodoLabel(p.metodo)}`.trim())
+  } else if (aPrazo) {
     if (sinal > 0) totais.push(`Sinal pago antes, no Pix: -${money(sinal)}`)
     const prodOutro = produtos.length > 0 ? metodoLabel(d.pagamentoProdutos) : ''
     if (prodOutro) totais.push(`Produtos pagos ${prodOutro}`)
