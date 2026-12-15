@@ -317,23 +317,18 @@ import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules
     // A chave de e-mail (PicPay) é a primeira opção por decisão do Juliano em 08/08/2026,
     // então é ela que o botão principal declara. Quem preferiu o celular usa o link abaixo.
     $('pix-done').onclick=(e)=>declarar('picpay',e.target);
-    const outra=$('pix-outra-chave');
-    if(outra)outra.onclick=(e)=>{e.preventDefault();declarar('pagbank',outra)};
   }
-  // v29.22.0 — Fase 2: Checkout PagBank. O botão leva pra página segura do PagBank
-  // (Pix, crédito ou débito à vista) e a confirmação volta AUTOMÁTICA pelo webhook:
-  // o cliente recebe no WhatsApp sem o Juliano conferir extrato. Se a API não responder
-  // (conta fora da allowlist, token ausente, erro), caímos no fluxo manual da Fase 1 —
-  // a chave copiável abaixo — sem o cliente perceber quebra.
+  // v29.418.0 — o Checkout PagBank (Pix, crédito e débito online, v29.22.0) SAIU: o Juliano vai
+  // encerrar a MEI e a conta do PagBank passa para o CPF dele (15/12/2026). Foram 4 pagamentos reais
+  // em 4 meses. Fica só o Pix pela chave de e-mail (PicPay, pessoa física), conferido por ele. A chave
+  // do celular era a do PagBank da MEI e saiu junto.
   function pixFallbackHtml(totalPagar){
     return `<div class="pix-offer" id="pix-offer">
         <strong class="pix-offer-title">Quer já deixar pago?</strong>
         <p class="pix-offer-lead">Adiantando agora pelo Pix, quando terminar o corte é só levantar da cadeira e seguir seu dia — sem parar pra pagar, sem fila no balcão.</p>
-        <p class="pix-offer-note">O pagamento com <b>cartão online</b> está chegando — por enquanto é Pix pela chave abaixo, ou pague no local (lá o cartão passa normal na maquininha).</p>
         <div class="pix-offer-total">Total: <b>${money(totalPagar)}</b></div>
         <div class="pix-keys">
           <button type="button" class="pix-key" data-pix-copy="contato@barbeariadoju.com.br"><span>Chave Pix · e-mail</span><b>contato@barbeariadoju.com.br</b><small>toque para copiar</small></button>
-          <button type="button" class="pix-key" data-pix-copy="11967073038"><span>Ou pelo celular</span><b>11967073038</b><small>toque para copiar</small></button>
         </div>
         <p class="pix-offer-note">No seu banco vai aparecer <b>Juliano Bruno Lopes Padilha</b>, no <b>PicPay</b> — é o titular da Barbearia do Ju. Pode confirmar tranquilo.<br>Depois de pagar, toque abaixo — o Juliano confere e já deixa registrado.</p>
         <div class="pix-offer-actions">
@@ -341,44 +336,7 @@ import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules
           <button type="button" class="btn ghost" id="pix-later">Prefiro pagar no local</button>
         </div>
         <p class="pix-offer-status" id="pix-status" role="status"></p>
-        <p class="pix-offer-note"><a href="#" id="pix-outra-chave">Paguei pela chave do celular</a></p>
       </div>`;
-  }
-  function payOfferHtml(totalPagar){
-    return `<div class="pix-offer" id="pay-offer">
-        <strong class="pix-offer-title">Quer já deixar pago?</strong>
-        <p class="pix-offer-lead">Pagando agora, quando terminar o corte é só levantar da cadeira e seguir seu dia — sem parar pra pagar, sem fila no balcão.</p>
-        <div class="pix-offer-total">Total: <b>${money(totalPagar)}</b></div>
-        <p class="pix-offer-note">Você paga na página segura do <b>PagBank</b> — Pix, crédito ou débito — e a confirmação chega no seu WhatsApp na hora, automática.</p>
-        <div class="pix-offer-actions">
-          <button type="button" class="btn primary" id="pay-now">Pagar agora — Pix ou cartão</button>
-          <button type="button" class="btn ghost" id="pay-later">Prefiro pagar no local</button>
-        </div>
-        <p class="pix-offer-status" id="pay-status" role="status"></p>
-      </div>`;
-  }
-  function bindPayOffer(bookingCode,managementToken,valor){
-    const box=$('pay-offer'); if(!box)return;
-    $('pay-later').onclick=()=>{
-      fire('pix_declined',{value:valor});
-      box.innerHTML='<p class="pix-offer-lead">Sem problema — é só pagar na barbearia depois do atendimento. Até breve!</p>';
-    };
-    $('pay-now').onclick=async(e)=>{
-      const b=e.target; b.disabled=true; b.textContent='Abrindo pagamento…';
-      let resp=null;
-      try{
-        const r=await fetch(`${cfg.supabaseUrl}/functions/v1/pagbank-checkout`,{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({booking_code:bookingCode,token:managementToken})
-        });
-        resp=await r.json().catch(()=>null);
-      }catch{ resp=null }
-      if(resp&&resp.ok&&resp.pay_url){ fire('checkout_opened',{value:valor}); location.href=resp.pay_url; return }
-      if(resp&&resp.ok&&resp.already_paid){ box.innerHTML='<strong class="pix-offer-title">Pagamento já confirmado</strong><p class="pix-offer-lead">Está tudo certo — não precisa fazer mais nada.</p>'; return }
-      // Fase 1 como fallback: troca o bloco inteiro pela chave copiável.
-      box.outerHTML=pixFallbackHtml(valor);
-      bindPixOffer(bookingCode,managementToken,valor);
-    };
   }
   // v29.209.0 — programa de indicação: código guardado pelo /agendar/?indicacao= (service-cart).
   const indicacao=(()=>{try{const x=JSON.parse(localStorage.getItem('bdj_indicacao_v1')||'null');return x&&x.codigo&&x.exp>Date.now()?x.codigo:''}catch(e){return ''}})();
@@ -403,16 +361,15 @@ import { applyServiceRule, normalizeServiceSet } from './assets/js/service-rules
     // sair da cadeira e seguir a rotina sem parar pra pagar. Recusar é um clique, sem
     // fricção: a ideia é oferecer, nunca impor.
     const totalPagar=t.servicePrice+t.productPrice;
-    // v29.22.0 — a oferta agora é o Checkout PagBank (Pix ou cartão, confirmação
-    // automática). O HTML da Fase 1 virou pixFallbackHtml() e só entra se a API falhar.
-    const payHtml=payOfferHtml(totalPagar);
+    // v29.418.0 — sem o Checkout PagBank: a oferta é o Pix pela chave de e-mail (PicPay).
+    const payHtml=pixFallbackHtml(totalPagar);
     // v29.240.0 — sinal de 50% (dois cancelamentos em cima da hora): o servidor devolve o valor; as
     // instruções do Pix também chegam no WhatsApp. O aviso entra DEPOIS do fire('booking_confirmed'),
     // que precisa do formulário ainda na tela (conversões otimizadas do Google Ads).
     const sinalValor=Number(result.sinal||0);
     const sinalAviso=sinalValor>0?`<span class="booking-sinal-aviso"> ${result.sinal_fixo?'Como já aconteceu de um horário seu ficar reservado sem atendimento, os seus agendamentos são confirmados':'Como os dois últimos horários foram cancelados em cima da hora, este agendamento é confirmado'} com um sinal de 50% (${sinalValor.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}) pelo Pix em até 1 hora, descontado no dia.${result.sinal_fixo?' Sem aviso de 24 horas e sem comparecimento, o sinal não é devolvido.':''} As instruções chegaram no seu WhatsApp; sem o sinal, o horário é liberado automaticamente.</span>`:'';
     $('agenda-status').innerHTML=`<strong>Agendamento confirmado com sucesso!</strong><span> Seu horário já está reservado na Barbearia do Ju.</span>${sinalAviso}${manageUrl?`<div class="booking-success-actions"><a class="btn primary" href="${manageUrl}">Acompanhar ou alterar meu agendamento</a><small>Guarde este link para reagendar ou cancelar, caso necessário.</small></div>`:''}${result.booking_code&&result.management_token?payHtml:''}`;
-    if(result.booking_code&&result.management_token)bindPayOffer(result.booking_code,result.management_token,totalPagar);
+    if(result.booking_code&&result.management_token)bindPixOffer(result.booking_code,result.management_token,totalPagar);
     const active=document.activeElement;if(active&&typeof active.blur==='function')active.blur();
     document.body.classList.add('booking-complete');
     $('agenda-status').hidden=false;$('agenda-status').classList.add('is-success');

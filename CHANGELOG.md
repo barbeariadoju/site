@@ -1,3 +1,30 @@
+## 29.418.0 — Pagamento adiantado só por Pix na chave de e-mail (PicPay): sai o PagBank online (15/12)
+
+**Por quê.** O Juliano vai encerrar a MEI da barbearia, e a conta do PagBank passa do CNPJ para o CPF dele. O
+Checkout PagBank (Pix, débito e crédito pela internet, homologado em 24/08) e a chave Pix do celular, que era a
+do PagBank da MEI, deixam de existir. A única forma de adiantar o pagamento passa a ser o Pix na chave
+`contato@barbeariadoju.com.br`, no PicPay, que é pessoa física e conferida por ele, como já era a chave principal.
+
+- **Site (`agenda-v15.js`)**: depois do agendamento, o bloco "Pagar agora: Pix ou cartão" (página do PagBank) deu
+  lugar ao bloco do Pix com uma chave só, a de e-mail. Saíram a chave do celular, o link "Paguei pela chave do
+  celular" e o aviso de que o "cartão online está chegando". O cartão continua na maquininha, na barbearia.
+  `?v=29.418.0` em `/agendar/horario/`.
+- **`pagbank-checkout`**: devolve `ok:false, disabled:true` antes de criar qualquer link. Uma página antiga ainda
+  em cache cai sozinha no bloco do Pix, pelo caminho de reserva que já existia.
+- **JuIA**: o prompt diz que a chave de e-mail é a única. Não há chave de celular, CPF ou CNPJ, nem link ou cartão
+  pela internet. "Qual a chave do celular?" passou a cair na resposta fixa da chave, com valor e "PicPay". Cenário
+  196 no simulador: 464 ok, e as 3 falhas são as mesmas de antes (144a-c, que dependem do dia da semana).
+
+**Números que sustentaram desligar sem medo:** 4 pagamentos reais pelo Checkout em 4 meses (Pedro, Marcelo ×2 e
+Marcio). Nenhum agendamento futuro estava pago online. O link do Sharles (19/12) foi criado e nunca pago.
+
+**Não mexido de propósito:**
+- O **Clube do Ju** cobra pelo PagBank (cartão recorrente e link) e o contrato cita o CNPJ. Está com 0 assinantes.
+  Encerrar ou pausar a venda é decisão do Juliano e ficou para ele.
+- O selo do admin para `prepay_key='pagbank'` e o painel "PagBank online" do Financeiro continuam, para ler o
+  histórico.
+- O `prepay-declare` ainda aceita `pagbank`, para quem estiver com a página antiga aberta.
+
 ## 29.417.0 — Revisão da JuIA de 11 a 15/12 (15/12)
 
 Varredura das conversas de 11/12 9h até 15/12 9h (~620 mensagens; a revisão diária tinha parado em 11/12). Quatro erros reais:

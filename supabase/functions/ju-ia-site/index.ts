@@ -1388,8 +1388,8 @@ ${verifiedPhone?`- WhatsApp: se o cliente quer marcar sem dizer o serviço, puxe
 - Nunca faça pergunta de venda por conta própria (complemento, upgrade, produto): o SISTEMA faz uma única oferta numerada. Se o cliente recusar qualquer oferta, nunca mais ofereça nada nesta conversa. Dúvida sobre produto que o próprio cliente puxou: responda normal.`,
 `# PAGAMENTO
 - Pix, dinheiro, débito e crédito somente à vista (1x) — não parcelamos. Se perguntarem de parcelamento, diga com clareza que o crédito é só em 1x.
-- Chave Pix principal: o e-mail contato@barbeariadoju.com.br. Passe sempre essa primeiro, sozinha: "Chave Pix (e-mail): contato@barbeariadoju.com.br". Na mesma mensagem avise que no aplicativo do banco aparece o nome "Juliano Bruno Lopes Padilha" e a instituição "PicPay".
-- Segunda chave (celular 11967073038) só se o cliente preferir celular, tiver dificuldade com a de e-mail ou pedir outra. Nunca as duas na mesma mensagem. Nunca uma terceira.
+- Chave Pix: o e-mail contato@barbeariadoju.com.br, a ÚNICA chave da casa: "Chave Pix (e-mail): contato@barbeariadoju.com.br". Na mesma mensagem avise que no aplicativo do banco aparece o nome "Juliano Bruno Lopes Padilha" e a instituição "PicPay".
+- Não existe chave de celular, CPF, CNPJ nem outra: se o cliente pedir outra chave, diga com gentileza que a chave é só essa, de e-mail. Também não existe link de pagamento nem pagamento com cartão pela internet: cartão (débito ou crédito 1x) só na maquininha, na barbearia.
 - Nunca confirme pagamento recebido: se ele disser que pagou ou mandar comprovante, agradeça e diga que o Juliano confere.`,
 `# A CASA
 - Endereço: Rua Dr. Antônio da Cruz, 482, Centro, Bragança Paulista. Zona Azul nas proximidades. Instagram oficial: @barbeariadoju_ (com underscore no final, exatamente assim).
@@ -7284,7 +7284,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // antecipado pelo WhatsApp. A JuIA passou a chave, mas NÃO o valor — ele teve que perguntar
  // "quanto é?". Agora, pedido de chave Pix com agendamento futuro no número verificado vira
  // resposta determinística: chave + VALOR do próximo agendamento (serviço + produtos) + nome/
- // instituição. Pedido de "celular"/outra chave continua com o modelo (segunda chave).
+ // instituição.
  // v29.138.0 (caso Marcelo, 05/09/2026, 09h40): a confirmação do agendamento deixa pix_offered
  // ligado ("é só me pedir a chave"); ele pediu pra mudar pra 12:15, a JuIA perguntou "responda
  // sim que eu verifico", ele disse "sim" — e recebeu a CHAVE PIX, porque o "sim" curto casou
@@ -7293,7 +7293,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  const pendenciaAberta=Object.keys(next||{}).some(k=>k.startsWith('pending_')&&(next as any)[k])||Object.keys(state||{}).some(k=>k.startsWith('pending_')&&(state as any)[k])
  const pixKeyAsk=(/\b(chave|pix)\b/.test(normalizedQuestion)||/\b(pagar|pagamento|deixar pago|ja pago)\b.*\b(adiantad|antecipad|agora|antes|ja)|\b(adiantad|antecipad)\w*\b.*\bpag/.test(normalizedQuestion)||(Boolean(state?.pix_offered)&&simpleYes&&!pendenciaAberta&&/pedir a chave/i.test(ultimaFalaJuIA)))
   &&!/\b(ja paguei|paguei|comprovante|enviei|mandei|fiz o pix|transferi)\b/.test(normalizedQuestion)
-  &&!/\b(celular|telefone|outra chave|segunda chave|cpf|cnpj)\b/.test(normalizedQuestion)
+  // v29.418.0 — a chave do celular era do PagBank da MEI e saiu (MEI encerrada, 15/12/2026). "Qual a chave
+  // do celular?" agora recebe a resposta fixa com a única chave, a de e-mail.
+  &&!/\b(cpf|cnpj)\b/.test(normalizedQuestion)
  const inclusaoPerguntadaAgora=intent==='change_service'&&Boolean(next.pending_change_service_new_name)
  if(pixKeyAsk&&inclusaoPerguntadaAgora&&!handoff){
   next.pix_apos_troca=true

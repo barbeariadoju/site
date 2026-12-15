@@ -27,6 +27,10 @@ const SITE = 'https://www.barbeariadoju.com.br'
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ ok: false }, 405)
+  // v29.418.0 — DESLIGADO (15/12/2026): o Juliano vai encerrar a MEI e o PagBank passa para o CPF.
+  // Sem link de pagamento novo. Página antiga em cache recebe ok:false e cai sozinha no bloco do Pix
+  // pela chave de e-mail (PicPay). Para religar, apagar esta linha (e a conta precisa ser a nova).
+  return json({ ok: false, disabled: true })
 
   try {
     const body = await req.json().catch(() => ({}))

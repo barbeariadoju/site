@@ -2575,5 +2575,13 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     contexto: ctxCliente('Claudio Teste'), vagas: { [hoje]: ['23:00', '23:20'] } })
   checar('195 pedido de horário com "me avisar" no fim oferece horário, sem lista de espera', !/lista de espera/i.test(r.reply) && !r.saidas?.some?.((x: any) => /join-waitlist/.test(x.url)), r.reply)
 }
+// 196. v29.418.0 — MEI encerrada (15/12/2026): o PagBank sai do CNPJ e a chave do celular (era do PagBank) deixa de
+// existir. Pedido da "chave do celular" recebe a única chave, a de e-mail (PicPay), sem o número.
+{
+  const fut = [{ id: 'bc', booking_date: dia1, start_time: '10:00:00', service_name: 'Corte de cabelo', service_price: 50, status: 'confirmed' }]
+  const r = await turno({ msg: 'me passa a chave pix do celular', state: { completed: true, name: 'Celso Teste' },
+    ai: { intent: 'other', reply: 'Chave do celular: 11967073038', updates: {} }, contexto: ctxCliente('Celso Teste'), futuros: fut })
+  checar('196 "chave do celular" recebe só a chave de e-mail', /contato@barbeariadoju\.com\.br/.test(r.reply) && !/11967073038|96707-3038/.test(r.reply) && /PicPay/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
