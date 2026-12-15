@@ -535,8 +535,8 @@ console.log(`Simulador da JuIA — hoje ${hoje}, segunda ${segunda}, terça ${te
 //     se o Clube cobriu ou por que não cobriu.
 {
   const r1 = await turno({ msg: 'o que é o clube do ju?', ai: { intent: 'loyalty', reply: 'Hoje o que temos é o cartão fidelidade' }, contexto: ctxCliente('Caio Teste') })
-  checar('33a clube: explica a assinatura', /assinatura mensal/.test(r1.reply) && /\/clube\//.test(r1.reply) && !/cartão fidelidade, e ele é automático/.test(r1.reply), r1.reply)
-  checar('33a clube: antes de 01/10 diz quando abre', /abrem em 1º de outubro/.test(r1.reply), r1.reply)
+  // v29.419.0 — Clube ENCERRADO (15/12/2026): resposta neutra, sem link e sem anunciar o fim.
+  checar('33a clube: diz que não há plano de assinatura, sem link', /não trabalha com plano de assinatura/.test(r1.reply) && !/\/clube\//.test(r1.reply) && !/encerr|acabou/i.test(r1.reply), r1.reply)
   const r2 = await turno({ msg: `Quero corte de cabelo dia ${dia2.slice(8, 10)}/${dia2.slice(5, 7)} às 10h`, state: { upsell_offer_done: true },
     ai: { intent: 'book', reply: 'Vou ver.', updates: { services: ['Corte de cabelo'], date: dia2, time: '10:00' } }, contexto: ctxCliente('Caio Teste'),
     vagas: { [dia2]: ['09:00', '10:00'] }, clube: { status: 'ativa' }, clubeCobre: true })

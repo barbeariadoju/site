@@ -1,3 +1,32 @@
+## 29.419.0 — Clube do Ju encerrado (15/12)
+
+**Por quê.** Decisão do Juliano ("fecha o clube do ju de vez"). A MEI vai ser encerrada e a conta do PagBank
+passa do CNPJ para o CPF (ver 29.418.0). O Clube cobrava pelo PagBank, com cartão recorrente e link, e o
+contrato cita o CNPJ. Desde o lançamento, em 01/10, houve uma única assinatura, desistida no prazo e estornada.
+Hoje há 0 assinantes e 0 pessoas na lista de espera.
+
+- **Banco (migration 243):** `vendas_abertas=false`, `anuncio_ativo=false`, 0 vagas e todos os planos inativos.
+  O cron `bdj-clube-ciclo`, que rodava a cada 10 minutos, foi removido. Nada foi apagado: assinatura, cobrança,
+  contratos e log do PagBank ficam como histórico.
+- **Function `clube`:** responde 410 a planos, cotação, código, assinatura, pagamento e lista de espera. Isso
+  vale também para quem estiver com a página antiga em cache.
+- **Site:** o link "Clube do Ju" saiu do menu de 62 páginas (63 ocorrências) e `/clube/` saiu do sitemap.
+  `/clube/` e `/clube/minha-assinatura/` viraram um aviso neutro com noindex ("no momento não trabalha com
+  plano de assinatura", com o botão Agendar). `/clube/contrato/` fica, porque é o registro do contrato
+  assinado, mas sem link de volta para o Clube. No `scripts/casca.mjs`, `CLUBE_NO_AR` foi fixado em false para
+  o rodapé não trazer o link de volta.
+- **JuIA:** a seção do Clube no prompt virou "não há plano de assinatura". A pergunta fixa sobre o Clube, a
+  assinatura ou a mensalidade responde que o atendimento é avulso, com hora marcada, sem link e **sem anunciar
+  que o Clube acabou**, na mesma linha da fidelidade (29.313.0). O cenário 33a do simulador foi refeito: 463 ok,
+  e as 3 falhas são as de sempre (144a-c).
+- **Painel:** o item "Clube" saiu do menu (`admin-shell-v30.js?v=29.419.0`). `admin-clube.html` continua
+  abrindo pelo endereço, para consultar o histórico.
+- **Testes:** `clube-cartao.spec.js` e o teste do Sob Medida em `catalogo-lista.spec.js` saíram, porque a página
+  que eles testavam não existe mais.
+
+**Não mexido de propósito:** o código do Clube (`clube-*`, `_shared/clube-*`, gatilhos `trg_zz_club_*`) ficou
+inerte, sem plano ativo nem cron. O comprovante continua sabendo ler "Clube do Ju" em atendimento antigo.
+
 ## 29.418.0 — Pagamento adiantado só por Pix na chave de e-mail (PicPay): sai o PagBank online (15/12)
 
 **Por quê.** O Juliano vai encerrar a MEI da barbearia, e a conta do PagBank passa do CNPJ para o CPF dele. O

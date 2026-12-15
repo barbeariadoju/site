@@ -63,7 +63,7 @@
     ['Clientes', [
       ['clientes', 'admin-clientes.html', icone('clientes'), 'Clientes'],
       ['vales', 'admin-vales.html', icone('vales'), 'Vales-presente', 'Vales'],
-      ['clube', 'admin-clube.html', icone('clube'), 'Clube'], // v29.233.0
+      // v29.419.0 — Clube do Ju ENCERRADO (15/12/2026): saiu do menu; admin-clube.html segue aberta só para o histórico.
     ]],
     ['Dinheiro', [
       ['financeiro', 'admin-financeiro.html', icone('financeiro'), 'Financeiro'],

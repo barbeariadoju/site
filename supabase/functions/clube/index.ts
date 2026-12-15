@@ -60,6 +60,11 @@ Deno.serve(async (req: Request) => {
   const body = await req.json().catch(() => ({}))
   const action = String(body?.action || '').trim()
   const pepper = Deno.env.get('CLUBE_TOKEN_SECRET')!
+  // v29.419.0 — Clube do Ju ENCERRADO (Juliano, 15/12/2026: a MEI fecha e a cobrança era pelo PagBank do CNPJ).
+  // Nada de assinatura, código, cobrança ou lista de espera novos, nem de página antiga em cache.
+  if (['planos', 'cotar', 'enviar_codigo', 'assinar', 'pagar', 'lista_espera'].includes(action)) {
+    return json({ error: 'No momento a Barbearia do Ju não trabalha com plano de assinatura.', encerrado: true }, 410)
+  }
 
   // Data de tabela: os preços do Clube são os da tabela de 01/10/2026 em diante.
   const dataTabela = () => { const h = hojeSP(); return h < '2026-10-01' ? '2026-10-01' : h }

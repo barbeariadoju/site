@@ -53,7 +53,8 @@ export function barra({ modo, atual = null, juia = false, cta = null, alvo = 'co
 // O link do Clube entra no rodapé na virada de 01/10/2026 (lançamento): quem põe é o plano do
 // reajuste (scripts/reajuste-2026-10/plano.json, uma entrada por página). Depois que a virada
 // grava APLICADO, o rodapé padrão passa a ter o link e o --check continua batendo.
-const CLUBE_NO_AR = existsSync(join(RAIZ, 'scripts', 'reajuste-2026-10', 'APLICADO'));
+// v29.419.0 — Clube do Ju ENCERRADO (15/12/2026): o link não volta ao rodapé.
+const CLUBE_NO_AR = false && existsSync(join(RAIZ, 'scripts', 'reajuste-2026-10', 'APLICADO'));
 
 export const RODAPE = '<footer class="site-footer"><strong>Barbearia do Ju</strong>'
   + '<p><a href="https://maps.app.goo.gl/VJAfv4MJpd84tmDY7" rel="noopener" target="_blank">Rua Dr. Antônio da Cruz, 482 · Centro · Bragança Paulista/SP</a>'

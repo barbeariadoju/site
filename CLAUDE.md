@@ -210,6 +210,9 @@ Se uma auditoria apontar estes itens como pendência, a auditoria está errada.
   saía genérico. Instagram, Facebook e Status do WhatsApp só levam o que ele mandar, quando ele mandar. Os crons
   `bdj-content-generate-*` e a tarefa `crivo-conteudo-8h05` estão desligados. Não religar, não sugerir "volta o
   gerador" e não gerar post por conta própria no plano do dia.
+- **🔴 O CLUBE DO JU FOI ENCERRADO em 15/12/2026 (v29.419.0, pedido do Juliano; a MEI fecha e o PagBank sai do CNPJ).**
+  Vendas, planos e cron desligados; site e JuIA dizem só que "não há plano de assinatura", sem anunciar o fim. Não
+  reabrir, não sugerir de volta e não citar em conteúdo. A regra abaixo fica como histórico.
 - **Clube do Ju (assinatura, v29.233.0, lançamento 01/10/2026) tem regra aprovada pelo Juliano em
   24/09/2026:** só terça a quinta; horário do Clube marcado com **mínimo 7 e máximo 30 dias** de
   antecedência; cancelar com menos de 24h ou faltar = visita usada;
