@@ -2546,5 +2546,34 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r2 = await turno({ msg: 'Tem como remarcar?', state: { completed: true }, history: hist, ai: { intent: 'reschedule', reply: 'Claro.', updates: {} }, contexto: ctxCliente('Bruno Teste'), emAndamento })
   checar('192b remarcar horário que já começou: reconhece a reserva e pergunta hoje ou outro dia', /ainda para hoje ou prefere outro dia/.test(r2.reply) && !/não encontrei/i.test(r2.reply) && r2.handoff === true, r2.reply)
 }
+// 193. v29.417.0 — caso Vitor (14/12/2026, 13h14): o dia era todo do Dwight e ele quis o Juliano; no meio da remarcação
+// respondeu "vou deixar por enquanto… marco logo logo" e ouviu "14:00 não está disponível hoje, mas consigo 14:15…" —
+// o horário dele mesmo, e oferta depois de ele desistir. Desistir sem data nova libera o horário e para.
+{
+  const futuros = [{ id: 'b193', booking_date: hoje, start_time: '23:50:00', service_name: 'Corte de cabelo', status: 'confirmed', duration_minutes: 40 }]
+  const msg = 'Eu trabalho aqui do lado\nEntão vou deixar por enquanto\nPasso toda hr ai do lado\nAi marco logo logo\nMuito obrigado pela atenção\nE me desculpe'
+  const r = await turno({ msg, state: { pending_reschedule_booking_id: 'b193', date: hoje, time: '23:50' }, history: [{ role: 'assistant', content: 'Imagina, sem problema. Vamos remarcar seu agendamento de hoje às 23:50 (Corte de cabelo). Para qual dia e horário você quer mudar?' }],
+    ai: { intent: 'reschedule', reply: 'Imagina, sem problema.', updates: {} }, contexto: ctxCliente('Vitor Teste'), futuros, vagas: { [hoje]: ['23:55'] } })
+  checar("193 vou deixar por enquanto: libera e para", !/não está disponível|consigo te atender|23:55/.test(r.reply) && !r.state?.pending_reschedule_booking_id, r.reply)
+}
+// 194. v29.417.0 — caso Luis (15/12/2026, 09h11): remarcando "Corte de cabelo + Pigmentação Capilar (Tintura)", a
+// confirmação saiu "…e o serviço para Pigmentação Capilar (Tintura)" — o corte sumia. Serviço que já está na reserva
+// não é troca de serviço.
+{
+  const d18 = somar(hoje, 3), d17 = somar(hoje, 2)
+  const futuros = [{ id: 'b194', booking_date: d18, start_time: '14:00:00', service_name: 'Corte de cabelo + Pigmentação Capilar (Tintura)', status: 'confirmed', duration_minutes: 85 }]
+  const r = await turno({ msg: '11:30', state: { pending_reschedule_booking_id: 'b194', date: d17, services: ['Pigmentação Capilar (Tintura)'] }, history: [],
+    ai: { intent: 'reschedule', reply: 'Ok', updates: { time: '11:30', services: ['Pigmentação Capilar (Tintura)'] } }, contexto: ctxCliente('Luis Teste'), futuros, vagas: { [d17]: ['11:30', '14:30'] } })
+  checar('194 remarcar não tira o corte da reserva', /Confirmando/.test(r.reply) && !/e o serviço para/.test(r.reply), r.reply)
+}
+// 195. v29.417.0 — caso Claudio (12/12/2026, 09h55): áudio "você tem horário aí hoje? … trabalho até umas três e meia …
+// eu fico esperando você me avisar" virou "Te coloquei na lista de espera de hoje" com 16:40 e 16:50 livres. "Me avisar"
+// no fim de um pedido de horário é esperar a resposta, não lista de espera.
+{
+  const msg = '🎙️ Irmãozão, você tem horário aí hoje? Pra mim, cara, eu vou trabalhar até umas três horas, três e meia. Você acha que você consegue um horário pra eu cortar aí com você? Se você puder me ajudar, eu te agradeço. Eu fico esperando você me avisar.'
+  const r = await turno({ msg, state: { services: ['Corte de cabelo'] }, history: [], ai: { intent: 'availability', reply: 'Bom dia, Claudio!', updates: { date: hoje, services: ['Corte de cabelo'] } },
+    contexto: ctxCliente('Claudio Teste'), vagas: { [hoje]: ['23:00', '23:20'] } })
+  checar('195 pedido de horário com "me avisar" no fim oferece horário, sem lista de espera', !/lista de espera/i.test(r.reply) && !r.saidas?.some?.((x: any) => /join-waitlist/.test(x.url)), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

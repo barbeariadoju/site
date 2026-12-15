@@ -1,3 +1,29 @@
+## 29.417.0 — Revisão da JuIA de 11 a 15/12 (15/12)
+
+Varredura das conversas de 11/12 9h até 15/12 9h (~620 mensagens; a revisão diária tinha parado em 11/12). Quatro erros reais:
+
+- **Paulo (14/12, 08h21), convite de retorno:** na lista "Olhando terça-feira, 15/12, qual horário fica melhor?" respondeu
+  "outro dia" e ouviu "No momento você não tem horário marcado comigo" (a JuIA leu como remarcação) e, no "sim", horários de
+  hoje. Agora "outro dia" sem dizer qual pergunta o dia, com o serviço já anotado (`pedeOutroDiaSemDizer` em
+  `_shared/convite-retorno.ts`, no `whatsapp-webhook`). Com dia ou hora na frase continua indo para a JuIA.
+- **Vitor (14/12, 13h14):** a segunda era toda do Dwight e ele queria o Juliano. No meio da remarcação respondeu "vou deixar
+  por enquanto… marco logo logo" e ouviu "14:00 não está disponível hoje, mas consigo 14:15…": o horário dele mesmo, e oferta
+  depois de ele desistir. O Juliano cancelou à mão. Agora desistência sem dia e hora novos, com a remarcação aberta, libera o
+  horário e para (mesma regra do caso Darlisson, v29.12.0). O dia guardado sendo o da própria reserva não conta mais como "dia novo".
+- **Luis (15/12, 09h11):** remarcando "Corte + Pigmentação", a confirmação saiu "…e o serviço para Pigmentação Capilar": o corte
+  sumiria. Ele corrigiu sozinho ("lembrando que é corte + pintura") e a reserva ficou certa. Serviço que já está na reserva, sem
+  "só/sem/tirar" na frase, não é troca de serviço.
+- **Claudio (12/12, 09h55):** áudio "você tem horário aí hoje? … trabalho até umas três e meia … eu fico esperando você me
+  avisar" virou "Te coloquei na lista de espera de hoje" com 16:40 e 16:50 livres. O Juliano marcou à mão. "Me avisar" no fim de
+  um pedido de horário, sem "se abrir/vagar" e sem oferta de espera na mesa, é esperar a resposta.
+
+Simulador: cenários 193, 194 e 195 (o do Paulo está no webhook, fora do simulador: teste unitário em `convite-retorno.spec.js`).
+Os 3 que falham (144a-c) já falhavam antes, iguais.
+
+**Visto e não corrigido:** Pedro (11/12) perguntou "É para os 3 certo" ao lembrete e ouviu só "Confirmado!" (a reserva era mesmo
+de 3 Luzes, então a resposta não estava errada, só seca). Nícholas ("Falo com IA?") ouviu "Aqui é a Juia, assistente virtual":
+resposta honesta a pergunta direta, mantida. O Bruno (caso de 12/12) está marcado hoje às 18h10 com o Dwight: conferir se veio.
+
 ## 29.416.0 — O lucro desconta a comissão do barbeiro parceiro (12/12)
 
 - Pedido do Juliano. O Financeiro contava como lucro dele a parte do Dwight. Agora desconta sozinho, pelo mesmo extrato da aba Equipe,

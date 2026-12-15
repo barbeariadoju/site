@@ -2979,8 +2979,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // nenhuma frase fixa — a JuIA repetiu a oferta palavra por palavra, o cliente nunca entrou na
  // lista e ainda levou três cobranças automáticas. Aceitar a oferta é qualquer pedido de aviso:
  // "me avisa/avise", "pode(ria) me avisar", "avisa aí", "se abrir/vagar/surgir … avis…".
+ // v29.417.0 — caso Claudio (12/12/2026, 09h55): áudio "você tem horário aí hoje? … consegue um horário pra eu cortar? …
+ // eu fico esperando você me avisar" entrou na lista de espera com 16:40 e 16:50 livres. "Me avisar" no fim de um PEDIDO de
+ // horário (sem "se abrir/vagar", sem oferta de espera na mesa) é esperar a resposta, não pedir aviso de vaga.
+ const avisoEhEsperarResposta=!next.pending_waitlist
+  &&/\b(tem|teria|tera|consegue|conseguiria|da pra|daria pra)\b[^.!?]{0,40}\b(horario|hora|vaga|encaixe|encaixar)\b|\bconsegue (me )?(encaixar|atender|marcar)\b/.test(normalizedQuestion)
+  &&!/\b(se|caso|quando) (abrir|vagar|surgir|aparecer|liberar|desmarcar)\b/.test(normalizedQuestion)
  const waitlistAsk=includesAny(normalizedQuestion,['lista de espera','fila de espera','entrar na lista','quero entrar na espera'])
-  ||/\b(me avis[ae]\b|me avisar\b|pode(ria)? (me )?avisar\b|avisa (ai|aqui|por aqui|sim)\b|(se|caso|quando) (abrir|vagar|surgir|aparecer|liberar|desmarcar)[^.!?]{0,40}\bavis)/.test(normalizedQuestion)
+  ||(!avisoEhEsperarResposta&&/\b(me avis[ae]\b|me avisar\b|pode(ria)? (me )?avisar\b|avisa (ai|aqui|por aqui|sim)\b|(se|caso|quando) (abrir|vagar|surgir|aparecer|liberar|desmarcar)[^.!?]{0,40}\bavis)/.test(normalizedQuestion))
   // v29.349.0 — caso Alessandra (05-06/11/2026): "se vagar um horário após às 18h, ele consegue ir!" e "Se vagar o
   // horário após às 18h hoje, por favor avise!!" ouviram, as duas vezes, "Antes de continuar: você já tem um agendamento
   // confirmado… quer que eu cancele?". Pedido de aviso de vaga com frase mais longa ou sem "avise" também é lista de espera.
@@ -3404,7 +3410,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   }
   const rescheduleTarget=upcomingBookings.find((b:any)=>b.id===next.pending_reschedule_booking_id)
   const desiredServiceName=chosen.length?chosen.map((s:any)=>s.name).join(' + '):''
-  const wantsServiceChange=Boolean(rescheduleTarget)&&Boolean(desiredServiceName)&&normalize(desiredServiceName)!==normalize(String(rescheduleTarget?.service_name||''))
+  // v29.417.0 — caso Luis (15/12/2026, 09h11): remarcando "Corte de cabelo + Pigmentação Capilar (Tintura)", só a
+  // Pigmentação estava anotada e a confirmação saiu "…e o serviço para Pigmentação" — o corte sumia. Serviço que já está
+  // na reserva, sem pedido de tirar o resto ("só", "sem", "tirar"), não é troca de serviço.
+  const jaNaReserva=Boolean(rescheduleTarget)&&chosen.length>0&&chosen.every((c:any)=>normalize(String(rescheduleTarget?.service_name||'')).includes(normalize(String(c.name||''))))
+   &&!/\b(so|somente|apenas|sem|tira|tirar|tirando|nao vou (fazer|querer))\b/.test(normalizedQuestion)
+  const wantsServiceChange=Boolean(rescheduleTarget)&&Boolean(desiredServiceName)&&!jaNaReserva&&normalize(desiredServiceName)!==normalize(String(rescheduleTarget?.service_name||''))
   // v29.74.0 (caso Tiago, 25/08/2026, 14h24): pediu por áudio pra remarcar "pra amanhã",
   // e 25s depois mandou OUTRO áudio desistindo ("pode manter hoje mesmo, nem tinha pensado
   // nisso"). Com pending_reschedule ativo, o fluxo tratou a desistência como resposta de
@@ -3449,7 +3460,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const postponeTarget=verifiedPhone
     ?(upcomingBookings.find((b:any)=>b.id===next.pending_reschedule_booking_id)||(upcomingBookings.length===1?upcomingBookings[0]:null))
     :null
-  const postponedWithoutDate=Boolean(postponeTarget)&&!next.date&&!extractRequestedTime(message)&&postponeSignal(normalizedQuestion)
+  // v29.417.0 — caso Vitor (14/12/2026, 13h14): no meio da remarcação, "vou deixar por enquanto… passo aí… marco logo logo"
+  // ouviu "14:00 não está disponível hoje, mas consigo 14:15…" (o horário dele mesmo). O dia guardado era o da própria
+  // reserva, e essas frases não estavam no adiamento. Remarcação em andamento + desistência sem dia e hora novos = adiou.
+  const deixaPraDepoisRem=Boolean(next.pending_reschedule_booking_id)&&/\b(vou deixar (por enquanto|pra depois|para depois|quieto)|deixa (por enquanto|pra depois)|(ai |depois |logo )?(eu )?marco (logo|depois|outro dia|mais pra frente)|marco logo logo|passo ai (e|depois)|por enquanto (nao|vou deixar))\b/.test(normalizedQuestion)
+  const diaDaPropriaReserva=Boolean(postponeTarget)&&String(next.date||'')===String(postponeTarget?.booking_date||'')&&!/\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|dia \d)/.test(normalizedQuestion)
+  const postponedWithoutDate=Boolean(postponeTarget)&&(!next.date||diaDaPropriaReserva)&&!extractRequestedTime(semHorarioDeCompromisso(message))&&(postponeSignal(normalizedQuestion)||deixaPraDepoisRem)
   if(postponedWithoutDate){
    const {data:cancelledRows,error:cancelError}=await supabase.rpc('whatsapp_cancel_booking',{p_phone:verifiedPhone,p_booking_id:postponeTarget.id})
    const cancelled=Array.isArray(cancelledRows)?cancelledRows[0]:cancelledRows

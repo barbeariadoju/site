@@ -4,7 +4,7 @@ import { semEmoji } from '../_shared/sem-emoji.ts'
 import { primeiroNome } from '../_shared/comprovante.ts'
 import { telefoneCanonicoWhatsapp } from '../_shared/telefone-whatsapp.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
-import { mensagemPrazo, diasDaOpcao, linhaValor, somarDiasIso, retornoTipicoDias, mensagemServicoConvite, servicoDaResposta, recusaDoConvite, aceiteTrazDiaOuHora } from '../_shared/convite-retorno.ts'
+import { mensagemPrazo, diasDaOpcao, linhaValor, somarDiasIso, retornoTipicoDias, mensagemServicoConvite, servicoDaResposta, recusaDoConvite, aceiteTrazDiaOuHora, pedeOutroDiaSemDizer, PERGUNTA_OUTRO_DIA } from '../_shared/convite-retorno.ts'
 import { noticiaDificil, respostaSolidaria } from '../_shared/leitura-cliente.ts'
 import { pesquisaEhMaisRecente } from '../_shared/pergunta-mais-recente.ts'
 import { localizacaoNoSilencio } from '../_shared/localizacao.ts'
@@ -1768,7 +1768,12 @@ Deno.serve(async (request: Request) => {
                 : porHora
                   ? opcoes.find((t) => t.startsWith(String(porHora[1]).padStart(2, '0') + ':') && (!porHora[2] || t.endsWith(porHora[2]))) || ''
                   : ''
-              if (!escolhido) {
+              if (!escolhido && pedeOutroDiaSemDizer(raw)) {
+                // v29.417.0 (caso Paulo, 14/12): "outro dia" sem dizer qual — pergunta o dia, serviço anotado.
+                await dropInvite(String(pendInvite.invite_id), 'counter')
+                await sendWhatsapp(phone, PERGUNTA_OUTRO_DIA)
+                return
+              } else if (!escolhido) {
                 await dropInvite(String(pendInvite.invite_id), 'counter')
               } else {
                 // v29.154.0 — preço da data escolhida (price_on_date, calculado na etapa anterior);

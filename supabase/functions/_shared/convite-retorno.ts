@@ -177,3 +177,15 @@ export const recusaDoConvite = (t: string): boolean => {
   if (/\b(tem|teria|consegue|da pra|pode ser|quero|queria|gostaria)\b[^.!?]{0,40}\b(hoje|amanha|horario|sabado|terca|quarta|quinta|sexta|marcar|reservar)\b/.test(s) && !/\b(nao|depois|mais pra frente|mais para frente)\b/.test(s)) return false
   return /\bmais (pra|para) frente\b|\b(ainda|tá|ta|esta|está) (ta |esta |tá )?(bem |muito |bem )?curto\b|\bainda (nao|n)\b|\bpor enquanto (nao|n|nada|to bem|estou bem|ta bom)\b|\boutra hora\b|\bdepois eu (vejo|marco|te chamo|chamo|aviso|falo|te falo|agendo)\b|\b(eu )?te (chamo|aviso|falo) (depois|quando)\b|\bvou (deixar|esperar|ver depois)\b|\b(vou|vamos) ver (ainda|depois|mais pra frente)\b|\b(sem|to sem|estou sem|tou sem) (tempo|grana|dinheiro)\b|\bcresce(r)? mais\b|\bdeixar crescer\b|\bdeixa (pra|para) (depois|mais)\b|\bmes que vem eu\b|\bnao precis/.test(s)
 }
+
+// v29.417.0 — caso Paulo (14/12/2026, 08h21): na lista "Olhando terça-feira, 15/12, qual horário fica melhor? *1*…"
+// respondeu "outro dia" e ouviu "No momento você não tem horário marcado comigo" (a JuIA leu como remarcação) e, no
+// "sim", horários de HOJE. Pedido de outro dia SEM dizer qual: o convite pergunta o dia, com o serviço já anotado.
+// Texto já normalizado. Com dia ou hora na frase, quem lê é a JuIA (aceiteTrazDiaOuHora).
+export const pedeOutroDiaSemDizer = (t: string): boolean => {
+  const s = String(t || '').trim()
+  if (aceiteTrazDiaOuHora(s)) return false
+  return s.length <= 60 && /\b(outro dia|outra data|outro horario|outra semana|outros horarios|prefiro outro|nenhum (desses|deles)|nao (posso|consigo|da) (nesse|neste|esse) dia)\b/.test(s)
+}
+
+export const PERGUNTA_OUTRO_DIA = 'Claro. Qual dia fica melhor pra você? Me diz o dia (e, se quiser, o horário) que eu confiro por aqui.'

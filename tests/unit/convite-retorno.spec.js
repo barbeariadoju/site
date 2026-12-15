@@ -182,3 +182,17 @@ describe('aceiteTrazDiaOuHora (caso Marcelo, 09/11)', () => {
     expect(aceiteTrazDiaOuHora('sim pode reservar')).toBe(false);
   });
 });
+
+import { pedeOutroDiaSemDizer } from '../../supabase/functions/_shared/convite-retorno.ts';
+describe('pedeOutroDiaSemDizer (caso Paulo, 14/12/2026)', () => {
+  it('"outro dia" sem dizer qual pergunta o dia', () => {
+    expect(pedeOutroDiaSemDizer('outro dia')).toBe(true);
+    expect(pedeOutroDiaSemDizer('prefiro outro dia')).toBe(true);
+    expect(pedeOutroDiaSemDizer('nenhum desses')).toBe(true);
+  });
+  it('com dia ou hora dita, segue para a JuIA', () => {
+    expect(pedeOutroDiaSemDizer('outro dia, quinta a tarde')).toBe(false);
+    expect(pedeOutroDiaSemDizer('outro horario, as 17')).toBe(false);
+    expect(pedeOutroDiaSemDizer('2')).toBe(false);
+  });
+});
