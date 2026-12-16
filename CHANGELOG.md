@@ -1,3 +1,20 @@
+## 29.422.0 — Remarcar zera o aviso de chegada (caso Vytor, 16/12)
+
+**Por quê.** O Juliano perguntou por que o Vytor (horário de 16/12, 17h10, com o Dwight) não recebeu mensagem. O
+horário original era 15/12 às 16h30: o aviso de chegada (rota do Maps) saiu às 15h55 do dia 15, o cliente atrasou e
+pediu para remarcar. No dia 16 nada saiu, por dois motivos diferentes:
+
+- **Pedido de confirmação (1/2/3): de propósito.** Desde a 29.198.1, remarcado a menos de 36 h do horário já nasce
+  confirmado (o horário acabou de ser combinado com o cliente). A remarcação foi gravada em 16/12 às 13h49, 3h20
+  antes. Não mexi.
+- **Aviso de chegada: defeito.** A `whatsapp-arrival-route` só manda para agendamento com `arrival_route_sent_at`
+  nulo, e a marca era da data antiga. Remarcar levava junto o "já avisei".
+
+- **Banco (migration 245):** o gatilho `bookings_reset_confirmation_on_reschedule` zera também
+  `arrival_route_sent_at` quando muda data ou hora. Reparo dos futuros remarcados com a marca velha (nenhum além do
+  Vytor, cujo horário já tinha passado quando corrigi, às 17h15).
+- **Para o Juliano conferir:** no WhatsApp ele disse ao cliente "amanhã 17:20", mas o agendamento está às 17h10.
+
 ## 29.421.0 — Caso Bsg: "barba e cabelo (raspar)" virava agenda cheia (16/12)
 
 **Por quê.** 16/12, 10h56: "Vocês tem horário para barba e cabelo (raspar) hoje?" recebeu "hoje a agenda já está
