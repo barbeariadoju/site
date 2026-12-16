@@ -1284,9 +1284,9 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   // v29.375.0 (caso Edgard): saldo de pontos e Pix saíram da confirmação; ela termina em "Te espero".
   checar('85b reserva com saldo: sem pontos e sem Pix, termina em "Te espero"', reservou(r3) && !/ponto|fidelidade|Pix|chave/i.test(r3.reply) && /Te espero na Barbearia do Ju\.$/.test(r3.reply.trim()), r3.reply)
   const r4 = await turno({ msg: 'quantos pontos eu tenho?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Paulo Teste', { points: 0 }) })
-  checar('85c sem saldo: não conta que o programa foi encerrado', /não tem pontos/.test(r4.reply) && !/encerrad|último|2027/.test(r4.reply), r4.reply)
+  checar('85c sem saldo: não conta que o programa foi encerrado', /não trabalha com programa de pontos/.test(r4.reply) && !/encerrad|último|2027/.test(r4.reply), r4.reply)
   const r5 = await turno({ msg: 'como funciona a fidelidade?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Paulo Teste', { points: 4 }) })
-  checar('85d com saldo, pergunta de regra: só o saldo', /Faltam 6/.test(r5.reply) && !/encerrad|último|2027/.test(r5.reply), r5.reply)
+  checar('85d fidelidade zerada (16/12): não dá saldo nenhum', /não trabalha com programa de pontos/.test(r5.reply) && !/Faltam/.test(r5.reply) && !/encerrad|último|2027/.test(r5.reply), r5.reply)
 }
 
 // 86. Caso Fernando (27/10/2026, 16h49): "Sem lavagem" à oferta da lavagem depois da reserva virou Corte + Lavagem
@@ -1850,13 +1850,13 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const unica = /única vez/
   const semAnuncio = (t: string) => !/encerrad|2027|acabou|não existe mais/i.test(t)
   const r1 = await turno({ msg: 'Agora é juntar mais 10 pontos?', ai: { intent: 'other', reply: 'Isso mesmo, é só continuar juntando!' }, contexto: ctxCliente('Ana Teste', { points: 0, completed_visits: 11 }) })
-  checar('130a "agora é juntar mais 10?" depois do prêmio: prêmio único, sem prometer nova contagem', regra.test(r1.reply) && unica.test(r1.reply) && semAnuncio(r1.reply) && !/continuar juntando/.test(r1.reply), r1.reply)
+  checar('130a "agora é juntar mais 10?" (fidelidade zerada 16/12): sem programa de pontos, sem prometer contagem', /não trabalha com programa de pontos/.test(r1.reply) && semAnuncio(r1.reply) && !/continuar juntando/.test(r1.reply), r1.reply)
   const r2 = await turno({ msg: 'depois que eu ganhar o prêmio começa a contar de novo?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Paulo Teste', { points: 7, completed_visits: 7 }) })
-  checar('130b com saldo: dá o saldo e explica que é uma vez só', /Faltam 3/.test(r2.reply) && unica.test(r2.reply) && semAnuncio(r2.reply), r2.reply)
+  checar('130b fidelidade zerada (16/12): "recomeça?" não promete nada', !/Faltam/.test(r2.reply) && !unica.test(r2.reply) && semAnuncio(r2.reply), r2.reply)
   const r3 = await turno({ msg: 'ganhei o corte, posso ganhar outro prêmio depois?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Caio Teste', { points: 0, rewards_available: 1, completed_visits: 10 }) })
-  checar('130c com prêmio aberto: lembra do prêmio e explica que é uma vez só', /por nossa conta/.test(r3.reply) && unica.test(r3.reply) && semAnuncio(r3.reply), r3.reply)
+  checar('130c fidelidade zerada (16/12): "outro prêmio?" não promete nada', /não trabalha com programa de pontos/.test(r3.reply) && semAnuncio(r3.reply), r3.reply)
   const r4 = await turno({ msg: 'quantos pontos eu tenho?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Novo Teste', { points: 0, completed_visits: 1 }) })
-  checar('130d pergunta simples de saldo não ganha a explicação', !unica.test(r4.reply) && /não tem pontos/.test(r4.reply), r4.reply)
+  checar('130d pergunta simples de saldo não ganha a explicação', !unica.test(r4.reply) && /não trabalha com programa de pontos/.test(r4.reply), r4.reply)
 }
 
 // 131. v29.358.0 — casos Maiko (11/11/2026, 16h11) e Fernando (12/11/2026, 16h27). "Precisava ver se vc tem uma
@@ -2545,6 +2545,10 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('192a "Oi" depois da hora: Juliano avisado, sem "Até já"', /00:00/.test(r.reply) && /Juliano/.test(r.reply) && !/até já/i.test(r.reply) && r.handoff === true, r.reply)
   const r2 = await turno({ msg: 'Tem como remarcar?', state: { completed: true }, history: hist, ai: { intent: 'reschedule', reply: 'Claro.', updates: {} }, contexto: ctxCliente('Bruno Teste'), emAndamento })
   checar('192b remarcar horário que já começou: reconhece a reserva e pergunta hoje ou outro dia', /ainda para hoje ou prefere outro dia/.test(r2.reply) && !/não encontrei/i.test(r2.reply) && r2.handoff === true, r2.reply)
+  // v29.420.0 — caso Vytor (15/12/2026): "Tem amanhã às 17:20?" depois da pergunta ouvia a mesma pergunta de novo.
+  const hist2 = [...hist, { role: 'user', content: 'Tem como remarcar?' }, { role: 'assistant', content: r2.reply }]
+  const r3 = await turno({ msg: 'Tem amanhã às 17:20?', state: { completed: true }, history: hist2, ai: { intent: 'reschedule', reply: 'Claro.', updates: {} }, contexto: ctxCliente('Vytor Teste'), emAndamento })
+  checar('192c pedido depois da pergunta: anota e não repete', /Anotado/.test(r3.reply) && !/ainda para hoje ou prefere outro dia/.test(r3.reply) && r3.handoff === true, r3.reply)
 }
 // 193. v29.417.0 — caso Vitor (14/12/2026, 13h14): o dia era todo do Dwight e ele quis o Juliano; no meio da remarcação
 // respondeu "vou deixar por enquanto… marco logo logo" e ouviu "14:00 não está disponível hoje, mas consigo 14:15…" —

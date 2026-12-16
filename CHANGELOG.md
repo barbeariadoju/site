@@ -1,3 +1,32 @@
+## 29.420.0 — Fidelidade zerada para todos (16/12)
+
+**Por quê.** Pedido do Juliano: "exclua os pontos de todos os clientes, a promoção acabou agora em dezembro, daqui
+pra frente sem pontos de fidelidade". Substitui a regra de 27/10 (29.309.0), em que quem tinha pontos completava
+até 31/03/2027. Ele começou pedindo para zerar o John Maicon (prêmio aberto) e o Caio Bastos (4 pontos) e em seguida
+estendeu para todos.
+
+- **Banco (migration 244):** cópia de tudo em `loyalty_accounts_bkp_20261216` (218 contas, 620 pontos) e
+  `loyalty_rewards_bkp_20261216` (2 prêmios abertos). 203 contas zeradas, cada uma com um evento `adjustment`
+  dizendo o saldo que tinha; os 2 prêmios abertos viraram `expired`. `loyalty_fim_do_acumulo()` passou a
+  16/12/2026, então o gatilho da conclusão não credita mais nada (já não creditava com saldo 0: são duas travas).
+  Crons `bdj-loyalty-rewards-notify` e `bdj-loyalty-rewards-expire` removidos. Nada apagado.
+- **JuIA:** a regra do prompt agora diz que não existe programa de pontos; qualquer pergunta de pontos,
+  fidelidade, carimbo ou prêmio recebe resposta fixa "no momento a barbearia não trabalha com programa de
+  pontos", sem anunciar encerramento nem prazo (o Juliano comunica pessoalmente, mesma linha da 29.313.0).
+  A resposta fixa é necessária: no simulador, sem ela, o modelo respondeu "é só continuar juntando!" (130a).
+  A primeira versão da regex pegava "junto" (de "legenda que o cliente escreveu junto") e quebrou o 113a;
+  ficou só com pontos/pontuação/fidelidade/carimbo/prêmio, mais a pergunta "recomeça?".
+  Simulador: 466 ok, 0 falhas (cenários 85c-d e 130a-d reescritos para a regra nova).
+- **Site:** o título "Produtos, pontos e presente" do FAQ virou "Produtos e presente" (o texto de pontos já não
+  existia). A área do cliente já esconde o quadro quando saldo e prêmio são 0.
+
+- **JuIA, caso Vytor (15/12, 16h44-16h48):** horário de hoje já começado + pedido de remarcar. Depois da pergunta "hoje
+  ou outro dia?", ele respondeu "amanhã às 17:20" três vezes e ouviu a mesma pergunta três vezes. Agora, já perguntado,
+  a JuIA registra ("Anotado… o Juliano confirma o novo horário") e não repete. Cenário 192c.
+
+**No mesmo dia:** Regis Henrique entrou no `sinal_fixo` (faltas de 26/11 e 15/12) e recebeu mensagem do Juliano
+explicando o sinal de 50% pelo Pix.
+
 ## 29.419.0 — Clube do Ju encerrado (15/12)
 
 **Por quê.** Decisão do Juliano ("fecha o clube do ju de vez"). A MEI vai ser encerrada e a conta do PagBank

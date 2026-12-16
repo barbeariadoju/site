@@ -136,7 +136,8 @@ const firstName=(value:any)=>primeiroNome(value,'cliente')
 // v29.309.0 — programa de pontos encerrado em 27/10/2026; quem já tinha pontos completa até 31/03/2027
 // (mesma data do loyalty_fim_do_acumulo() no banco, migration 201).
 const FIDELIDADE_FIM_TXT='31 de março de 2027' // por extenso: a troca de datas do fim da função vira dd/mm em "quarta (31/03)"
-const fidelidadeAberta=()=>Date.now()<Date.parse('2027-04-01T00:00:00-03:00')
+// v29.420.0 (Juliano, 16/12/2026): fidelidade zerada para TODOS, sem prazo; o banco (migration 244) não credita mais.
+const fidelidadeAberta=()=>Date.now()<Date.parse('2026-12-16T00:00:00-03:00')
 // v29.51.0 — caso Stevan (19/08): "com 43 horários" expõe agenda vazia pro cliente.
 // NUNCA dizer quantidade de horários nem despejar a lista inteira: amostra espalhada
 // de até 4 (mesmo padrão do v29.43.0) e o cliente responde qualquer horário.
@@ -1394,7 +1395,7 @@ ${verifiedPhone?`- WhatsApp: se o cliente quer marcar sem dizer o serviço, puxe
 - Garantia de acabamento: só quando o cliente perguntar, reclamar do resultado ou demonstrar receio de não gostar (nunca ofereça por conta própria nem use como argumento de venda ou de valor). Se o acabamento não ficou como ele queria, pode voltar em até 7 dias corridos do atendimento e a barbearia ajusta sem cobrar. É ajuste, não reembolso — nunca prometa devolução.
 - Reajuste de preços: nunca anuncie por conta própria. O preço que você informa é o do catálogo (o de hoje, ou o "para atendimentos a partir de" quando a data do atendimento já cai na vigência nova), dito de forma neutra. Nunca compare valor velho com novo nem crie urgência. Só se o cliente PERGUNTAR diretamente sobre aumento: os valores foram reajustados a partir de 01/10/2026 — curto, sem justificar, sem desculpa, sem oferecer desconto e sem citar o Clube do Ju.
 - Reação ao preço ("tá caro", "mais barato ali"): nunca peça desculpa, nunca insista, nunca desconto. Em 2-3 linhas, o que sustenta o valor (só verdades): horário marcado e respeitado, sem fila; atendimento sem pressa; acabamento caprichado; ambiente climatizado com café e Wi-Fi; um cliente por vez. Feche com convite leve ("se quiser, posso ver um horário pra você").
-- Fidelidade: o programa de pontos foi ENCERRADO em 27/10/2026 e não aceita adesão nova. Nunca ofereça pontos, cartão fidelidade ou "a cada 10, 1 grátis" como vantagem. Quem já tinha pontos completa até ${FIDELIDADE_FIM_TXT} e ganha um último prêmio; prêmio já ganho continua valendo. NUNCA conte ao cliente que o programa foi encerrado, nem fale em "último prêmio" ou prazo: isso o Juliano comunica pessoalmente. Quem ganha o prêmio NÃO volta a juntar pontos: se o cliente perguntar se a contagem recomeça ou se ganha outro prêmio depois, nunca diga que sim; a resposta é que o serviço por nossa conta é um agradecimento pelos 10 primeiros atendimentos, oferecido uma única vez por cliente. Fale de pontos, recompensas, status VIP, última visita ou histórico só se o cliente perguntar. ${phoneTrustNote}
+- Fidelidade: NÃO existe programa de pontos nem cartão fidelidade (saldos zerados em 16/12/2026). Nunca ofereça pontos, prêmio, cartão fidelidade ou "a cada 10, 1 grátis", e nunca diga que alguém tem saldo ou serviço por nossa conta. Se o cliente perguntar dos pontos, responda com cordialidade que no momento a barbearia não trabalha com programa de pontos. NUNCA conte que o programa foi encerrado nem fale em prazo: isso o Juliano comunica pessoalmente. ${phoneTrustNote}
 - "O mesmo de sempre" / "repetir o último": use last_services. Recomendação só quando ele pedir, priorizando preferred_services/last_services, em uma frase. Produtos da última compra só quando ele já estiver falando de produto. Nunca exponha observações internas, etiquetas ou dados privados.`,
 `# ASSINATURA / PLANO MENSAL
 - A barbearia NÃO tem plano de assinatura, pacote nem mensalidade (o Clube do Ju foi encerrado em 15/12/2026). Se o cliente perguntar, diga com gentileza que no momento o atendimento é avulso, com hora marcada, e ofereça ver um horário. Nunca ofereça Clube, plano, pacote ou desconto por mensalidade, nunca mande link de /clube/ e nunca conte que "o Clube acabou".`,
@@ -2874,7 +2875,13 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  const falaDePontos=/\b(pontos?|pontu\w+|fidelidade|premios?|cartao|carimbos?|junt\w+|acumul\w+|gratis|por (nossa|conta da) c\w+)\b/.test(normalizedQuestion)
  const perguntaSeRecomeca=falaDePontos&&/\b(mais (10|dez|pontos|um|outro)|outros? (10|dez|premio|corte gratis)|outra vez|de novo|novamente|recomec\w+|comeca\w* (tudo |a contar |a juntar )?(de novo|do zero|outra)|continu\w+ (a )?(junt|pontu|acumul|valendo)\w*|volt\w+ a (junt|pontu|cont)\w+|zer(a|ou|ar|ado)|depois (do|que) .{0,25}(premio|ganh\w+)|proximo premio|sempre que)\b/.test(normalizedQuestion)
  const temHistoricoDePontos=points>0||rewards>0||Number(context?.completed_visits||0)>=10
- if(perguntaSeRecomeca&&context?.customer_id&&temHistoricoDePontos&&!pediuHumano){
+ // v29.420.0 (16/12/2026): fidelidade zerada para todos; a explicação "uma vez só" só vale para quem ainda tem prêmio.
+ if((/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)||perguntaSeRecomeca)&&!fidelidadeAberta()&&!pediuHumano&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
+  // sem isso o modelo respondeu "é só continuar juntando!" no simulador (130a)
+  reply=`${customerFirstName?customerFirstName+', n':'N'}o momento a barbearia não trabalha com programa de pontos.`
+  intent='faq';handoff=false;actions=[]
+ }
+ else if(perguntaSeRecomeca&&context?.customer_id&&temHistoricoDePontos&&!pediuHumano){
   const regra='O serviço por nossa conta é um agradecimento pelos seus 10 primeiros atendimentos e é oferecido uma única vez por cliente, por isso a contagem não recomeça depois dele.'
   const saldo=rewards>0?`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar. `
    :points>0&&fidelidadeAberta()?`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${Math.max(0,10-points)} para um serviço por nossa conta. `
@@ -2896,14 +2903,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // começa a juntar; quem já tinha pontos completa até 31/03/2027 e ganha um último prêmio.
   // v29.313.0 (Juliano, 28/10): "não quero que alerte que o programa de pontos foi encerrado, isso eu
   // faço aqui". A JuIA responde só o saldo; nunca fala em encerramento, "último prêmio" nem prazo.
-  if(!knownPhone){reply='Para consultar seus pontos, informe seu WhatsApp com DDD, por favor.'}
-  else if(!context?.customer_id){reply='Não encontrei pontos de fidelidade no seu cadastro.'}
+  if(!knownPhone){reply='No momento a barbearia não trabalha com programa de pontos.'} // v29.420.0: fidelidade zerada 16/12
+  else if(!context?.customer_id){reply='No momento a barbearia não trabalha com programa de pontos.'}
   else if(rewards>0){reply=`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar.${points>0&&fidelidadeAberta()?` Além disso, está com ${points} de 10 pontos.`:''}`}
   else if(points>0&&fidelidadeAberta()){
    const missing=Math.max(0,10-points)
    reply=`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${missing} para um serviço por nossa conta.`
   }
-  else reply=`${customerFirstName}, você não tem pontos de fidelidade em aberto no momento.`
+  else reply=`${customerFirstName}, no momento a barbearia não trabalha com programa de pontos.`
  }
  // Detecta cancelamento mesmo quando o modelo não classificou certo (ex.: "pode
  // cancelar", "desmarcar"), e sempre retoma o fluxo de cancelamento enquanto houver
@@ -3560,7 +3567,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     // hora já tinha passado, ouviu "Não encontrei agendamento futuro neste número". A reserva existe; horário que já
     // começou o banco não remarca sozinho, então o Juliano assume com a pergunta que importa já feita.
     const bA=bookingsEmAndamento[0]
-    reply=`Claro, vamos remarcar o seu horário de hoje às ${String(bA.start_time||'').slice(0,5)}. Você quer ainda para hoje ou prefere outro dia? Já avisei o Juliano, e ele confirma com você por aqui.`
+    // v29.420.0 — caso Vytor (15/12/2026, 16h44-16h48): depois da pergunta, ele respondeu "amanhã às 17:20" três vezes e
+    // ouviu a mesma frase três vezes. Já perguntado, o pedido do cliente é registrado e não se repete a pergunta.
+    const jaPerguntouRemarcar=[...(Array.isArray(body.history)?body.history:[])].some((h:any)=>h&&h.role==='assistant'&&/vamos remarcar o seu horário de hoje/.test(String(h.content||'')))
+    reply=jaPerguntouRemarcar
+     ?`Anotado, ${customerFirstName}. Já passei o seu pedido para o Juliano, e ele confirma o novo horário com você por aqui.`
+     :`Claro, vamos remarcar o seu horário de hoje às ${String(bA.start_time||'').slice(0,5)}. Você quer ainda para hoje ou prefere outro dia? Já avisei o Juliano, e ele confirma com você por aqui.`
     actions=[]
     handoff=true
    }else if(!upcomingBookings.length){
