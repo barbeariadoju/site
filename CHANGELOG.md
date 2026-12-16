@@ -1,3 +1,30 @@
+## 29.423.0 — Encaixe por ajuste fino: a agenda chega os vizinhos 5-10 min sozinha (16/12)
+
+**Por quê.** No dia 16 o Juliano antecipou o Vytor (17h20 → 17h10) e o Alexandre (5 min) para abrir 45 min, e a
+janela foi vendida. Pediu que a agenda fizesse isso sozinha. Decisões dele, perguntadas antes: **automático** (não
+passa por ele) e **sem aviso ao cliente** que é movido.
+
+- **Banco (migration 246):** quando um vão fica de 1 a 20 min curto para o serviço pedido, a oferta
+  (`get_available_slots_excluding`, que alimenta site, JuIA, remarcação, lista de espera e radar) ganha o horário
+  que preenche o vão exato. Para isso, empurra o próximo até 10 min para depois (preferido: o cliente chega na hora e
+  espera um pouco) e, se ainda faltar, antecipa o anterior até 10 min. Nada muda enquanto ninguém marca: o ajuste é
+  aplicado dentro da gravação (`create_public_booking_v15`, `phone_reschedule_booking`,
+  `customer_reschedule_booking_v25`), com trava por dia contra duas marcações ao mesmo tempo.
+- **Travas de quem é movido (não é avisado, então o critério é conservador):** só pendente/confirmado; começa
+  daqui a 45 min ou mais **e** o aviso de chegada ainda não saiu, então a mensagem do Maps chega com o horário novo;
+  no máximo 10 min somados desde o horário marcado (coluna nova `ajuste_auto_min`); continua com o mesmo
+  profissional (não atravessa a troca Juliano/Dwight); sem bater em ninguém nem em bloqueio; dentro de 8h30 e do
+  fechamento do dia.
+- O movimento automático não conta como remarcação: não mexe no pedido de confirmação, no `rescheduled_at` nem na
+  lista de espera.
+- **Conferido antes de aplicar**, num dia simulado dentro de transação desfeita: A 9h00, B 10h10, C 11h15 → passam a
+  ser oferecidos 9h40 (B +10) e 10h45 (B −5, C +10); marcando 10h45, B foi para 10h05 e C para 11h25, sem
+  `rescheduled_at`; o 9h40 sumiu em seguida, porque B já não pode mais andar. Nos 7 dias reais seguintes, nenhum
+  vão desse tipo (a oferta de hoje ficou igual). Chamada pública do site respondendo; vitest 494 ok.
+- **Decidido contra a recomendação óbvia:** eu sugeri aprovar com um toque e avisar o cliente; o Juliano preferiu
+  automático e silencioso. As travas acima existem para compensar isso.
+- **Desligar:** `encaixe_ajuste_ligado()` passa a `select false`.
+
 ## 29.422.0 — Remarcar zera o aviso de chegada (caso Vytor, 16/12)
 
 **Por quê.** O Juliano perguntou por que o Vytor (horário de 16/12, 17h10, com o Dwight) não recebeu mensagem. O
