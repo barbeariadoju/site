@@ -11,8 +11,8 @@ pediu para remarcar. No dia 16 nada saiu, por dois motivos diferentes:
   nulo, e a marca era da data antiga. Remarcar levava junto o "já avisei".
 
 - **Banco (migration 245):** o gatilho `bookings_reset_confirmation_on_reschedule` zera também
-  `arrival_route_sent_at` quando muda data ou hora. Reparo dos futuros remarcados com a marca velha (nenhum além do
-  Vytor, cujo horário já tinha passado quando corrigi, às 17h15).
+  `arrival_route_sent_at` quando muda data ou hora. Reparo dos futuros remarcados com a marca velha: só o Alexandre
+  (18h35); o Vytor já tinha passado do horário quando corrigi, às 17h15.
 - **17h10 em vez de 17h20 foi de propósito:** o Juliano antecipou 10 min (e o Alexandre 5 min) para abrir uma janela
   de 45 min, e ela foi vendida. É justamente esse ajuste fino no dia que deixava o aviso preso: toda mudança de
   horário, até de 5 min, agora libera o aviso do horário novo. O Alexandre (18h35) foi liberado pelo reparo.
