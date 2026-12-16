@@ -1653,6 +1653,25 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // corte infantil (pai e filho). Fica o mais completo, e a JuIA avisa a troca na resposta
  // (prefixo "Só pra ajustar", colado lá no fim, antes do respond).
  let serviceRuleNote=familySwapNote
+ // v29.421.0 — caso Bsg (16/12/2026, 10h56): "barba e cabelo (raspar)" virou Corte + Barba Express + Raspar a cabeça
+ // (105 min) → "hoje a agenda já está cheia" com 4 vagas de 65 min livres; no turno seguinte a regra das famílias
+ // descartou o raspar ("Corte + Barba Express já inclui o que Raspar a cabeça faria") e vendeu R$ 80 no lugar do
+ // combo de R$ 70. Raspar é o corte que ele pediu: "cabelo" é a palavra genérica. Raspar fica, o corte genérico sai,
+ // e com barba vira o combo "Raspar a cabeça + X" do catálogo.
+ if(next.services.includes('Raspar a cabeça')){
+  const outros=next.services.filter((n:string)=>n!=='Raspar a cabeça')
+  let barbaDoCorte:string|null=null
+  const semCorte=outros.filter((n:string)=>{
+   if(n==='Corte de cabelo')return false
+   const m=/^Corte \+ (.+)$/.exec(n)
+   if(m&&familiesOfService(n).has('corte')){barbaDoCorte=m[1];return false}
+   return true
+  })
+  const barba=barbaDoCorte||semCorte.find((n:string)=>familiesOfService(n).has('barba')&&!familiesOfService(n).has('corte'))||null
+  const combo=barba?services.find(s=>normalize(s.name)===normalize('Raspar a cabeça + '+barba)):null
+  if(combo)next.services=[combo.name,...semCorte.filter((n:string)=>n!==barba)]
+  else if(semCorte.length!==outros.length)next.services=['Raspar a cabeça',...semCorte]
+ }
  {
   const fam=normalizeServiceFamilies(next.services.map((n:string)=>{const s=findService(n);return {name:n,price:s?s.price:0}}))
   if(fam.removed.length){

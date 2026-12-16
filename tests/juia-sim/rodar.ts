@@ -2587,5 +2587,15 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     ai: { intent: 'other', reply: 'Chave do celular: 11967073038', updates: {} }, contexto: ctxCliente('Celso Teste'), futuros: fut })
   checar('196 "chave do celular" recebe só a chave de e-mail', /contato@barbeariadoju\.com\.br/.test(r.reply) && !/11967073038|96707-3038/.test(r.reply) && /PicPay/.test(r.reply), r.reply)
 }
+// 197. v29.421.0 — caso Bsg (16/12/2026, 10h56): "barba e cabelo (raspar) hoje?" somou Corte + Barba Express e Raspar
+// a cabeça (105 min) → "hoje a agenda já está cheia" com 4 vagas de 65 min; e depois trocou por Corte + Barba Express
+// (R$ 80). Raspar é o corte pedido: fica o combo Raspar a cabeça + Barba Express, e a vaga de hoje aparece.
+{
+  const r = await turno({ msg: 'Bom dia! Tudo bem?\nVocês tem horário para barba e cabelo (raspar) hoje?', state: { name: 'Bsg Teste', upsell_offer_done: true },
+    ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Corte + Barba Express', 'Raspar a cabeça'], date: hoje } }, contexto: ctxCliente('Bsg Teste'),
+    vagasPorDuracao: (min: number) => (min <= 70 ? ['23:50'] : []) })
+  checar('197a raspar + barba vira o combo Raspar a cabeça + Barba Express', (r.state?.services || []).join() === 'Raspar a cabeça + Barba Express', { reply: r.reply, services: r.state?.services })
+  checar('197b com vaga de 65 min não diz "agenda cheia"', !/agenda já está cheia/.test(r.reply) && !/já inclui o que Raspar/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

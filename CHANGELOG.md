@@ -1,3 +1,18 @@
+## 29.421.0 — Caso Bsg: "barba e cabelo (raspar)" virava agenda cheia (16/12)
+
+**Por quê.** 16/12, 10h56: "Vocês tem horário para barba e cabelo (raspar) hoje?" recebeu "hoje a agenda já está
+cheia", com quatro vagas de 65 min livres (12h55, 13h00, 13h15, 19h15). A JuIA somou Corte + Barba Express **e**
+Raspar a cabeça (105 min), que não cabia em buraco nenhum. No turno seguinte a regra das famílias descartou o raspar
+("Corte + Barba Express já inclui o que Raspar a cabeça faria") e ofereceu o combo de R$ 80, quando o catálogo tem
+Raspar a cabeça + Barba Express por R$ 70. O Juliano viu e pediu o encaixe; o cliente ficou às 13h15.
+
+- **ju-ia-site:** com Raspar a cabeça na lista, o raspar é o corte pedido ("cabelo" é a palavra genérica): sai o Corte
+  de cabelo ou o "Corte + X", e com barba vira o combo "Raspar a cabeça + X" do catálogo. Roda antes da regra das
+  famílias, que por isso não narra troca nenhuma.
+- **Simulador:** cenário 197 (falha sem a correção, passa com ela). 469 ok, 0 falharam; `npm test` verde.
+- **No mesmo dia, à mão:** pedido do Juliano ao Carlos Fructuoso (16h00, navalha) para confirmar se faz a barba,
+  para liberar o tempo se for só o corte.
+
 ## 29.420.0 — Fidelidade zerada para todos (16/12)
 
 **Por quê.** Pedido do Juliano: "exclua os pontos de todos os clientes, a promoção acabou agora em dezembro, daqui
