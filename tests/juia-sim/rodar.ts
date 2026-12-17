@@ -2622,5 +2622,17 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   console.log('   200:', r.reply)
   checar('200 não repete "tudo bem por aqui, e você?"', !/e você\?/.test(r.reply), r.reply)
 }
+
+// 201. v29.426.0 — caso Juliano Prando (17/12/2026, 10h44): com horário na quarta 23/12, pediu "Tem vaga hoje", ouviu
+//      "quer que eu cancele, mude ou mantenha os dois?" e respondeu "Quero marcar hoje tambem" + "17-12". O "também" não
+//      era lido como "manter os dois", a JuIA repetiu a pergunta igualzinha e o anti-papagaio calou: 2 min de vácuo até o
+//      Juliano assumir na mão.
+{
+  const r = await turno({ msg: 'Quero marcar hoje tambem\n17-12', state: { date: hoje, services: ['Corte de cabelo'], name: 'Juliano Teste', pending_conflict_choice: true, pending_cancel_booking_id: 'b23' },
+    ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje } }, contexto: ctxCliente('Juliano Teste'),
+    futuros: [{ id: 'b23', booking_date: somar(hoje, 6), start_time: '08:30:00', service_name: 'Barba na navalha com toalha quente', status: 'confirmed' }], vagas: { [hoje]: ['14:50', '16:30'] } })
+  console.log('   201:', r.reply)
+  checar('201 "marcar hoje também" = manter os dois, mostra os horários de hoje', !/Antes de continuar|Só pra eu não errar/.test(r.reply) && /14:50/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

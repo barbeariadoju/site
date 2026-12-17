@@ -3099,7 +3099,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    next.pending_reschedule_booking_id=next.pending_cancel_booking_id
    next.pending_cancel_booking_id=null;next.pending_conflict_choice=null
    intent='reschedule'
-  }else if(/^2\b/.test(t)||keepBothRequest||/\b(e outro|outro horario|novo horario|manter|os dois|ambos)\b/.test(t)){
+  // v29.426.0 — caso Juliano Prando (17/12/2026): "Quero marcar hoje tambem" + "17-12" é manter os dois; sem isto a
+  // pergunta saía repetida igualzinha e o anti-papagaio do webhook calava (2 min de vácuo).
+  }else if(/^2\b/.test(t)||keepBothRequest||/\b(e outro|outro horario|novo horario|manter|os dois|ambos)\b/.test(t)||(/\b(tambem|tb|tbm|mais um|outro corte|outra vez)\b/.test(t)&&!(cancelAsk&&!cancelNegated))){
    next.keep_both_bookings=true
    next.pending_cancel_booking_id=null;next.pending_conflict_choice=null
    intent='book'

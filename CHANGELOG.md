@@ -1,3 +1,16 @@
+## 29.426.0 — Caso Juliano Prando: "quero marcar hoje também" ficou sem resposta
+
+**Por quê.** Print do Juliano (17/12, 10h44). O cliente tinha horário na quarta 23/12 e pediu "Tem vaga hoje". A JuIA
+perguntou se cancelava, mudava ou mantinha os dois. Ele respondeu "Quero marcar hoje tambem" + "17-12". O "também" não
+estava entre as palavras de "manter os dois", então a JuIA gerou a MESMA pergunta de novo. O anti-papagaio do webhook viu
+resposta idêntica a uma mensagem que chegou 23 s depois da nossa ("mensagens cruzadas") e calou. Foram 2 min de vácuo até o
+Juliano assumir na mão e marcar 14h50.
+
+- `ju-ia-site`: na escolha do conflito, "também / tb / tbm / mais um / outro corte / outra vez" = manter os dois (a não
+  ser que a frase peça cancelamento). Cenário 201 no simulador (473 ok, 0 falharam); vitest 494 ok.
+- Estado da conversa dele limpo (pergunta de conflito pendente removida). Ficaram os dois horários: hoje 14h50 e 23/12 8h30.
+- Não mexido: a regra "cruzou = silêncio" do anti-papagaio (caso Vanessa, v29.295.0) continua. O defeito era a JuIA repetir.
+
 ## 29.425.0 — Sábado inteiro com o Dwight, último horário 19h30/17h30 e véspera de Natal e de Ano-Novo abertas
 
 **Por quê.** Pedidos do Juliano em 17/12/2026: "aos sábados agora ele que vai atender todos os clientes sozinho a partir
