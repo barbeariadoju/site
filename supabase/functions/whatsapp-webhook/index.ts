@@ -2529,8 +2529,9 @@ Deno.serve(async (request: Request) => {
             // v29.170.0 — caso Venilson (21h54): "está atendendo na cadeira agora" às dez da noite.
             const hSP = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
             const wdSP = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })).getDay()
-            const naCadeira = wdSP >= 2 && wdSP <= 6 && hSP >= 8 && hSP < (wdSP === 6 ? 12 : 17) // v29.395.0/v29.397.0: o Juliano sai às 16h30 (sábado 12h); depois é o Dwight
-            reply = naCadeira ? `O Juliano está atendendo na cadeira agora, mas eu já te adianto: ${reply}` : `O Juliano já encerrou por hoje, mas eu já te adianto: ${reply}`
+            const naCadeira = wdSP >= 2 && wdSP <= 5 && hSP >= 8 && hSP < 17 // v29.395.0/v29.397.0: o Juliano sai às 16h30; v29.425.0: sábado é todo do Dwight
+            const sabadoAberto = wdSP === 6 && hSP >= 8 && hSP < 19
+            reply = naCadeira ? `O Juliano está atendendo na cadeira agora, mas eu já te adianto: ${reply}` : sabadoAberto ? `O Juliano te responde assim que puder, mas eu já te adianto: ${reply}` : `O Juliano já encerrou por hoje, mas eu já te adianto: ${reply}`
             handoff = false
           }
 

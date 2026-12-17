@@ -10,6 +10,8 @@ describe('quem atende', () => {
     expect(julianoAtende('2026-12-12', '11:45')).toBe(true); // sábado
     expect(julianoAtende('2026-12-12', '12:00')).toBe(false);
     expect(julianoAtende('2026-12-07', '10:00')).toBe(false); // segunda aberta = Dwight
+    expect(julianoAtende('2026-12-19', '09:00')).toBe(false); // v29.425.0: sábado inteiro do Dwight desde 19/12
+    expect(julianoAtende('2026-12-26', '11:45')).toBe(false);
   });
   it('pedido do Juliano (caso Caue)', () => {
     expect(pedeJuliano('nao tem com o juliano?')).toBe(true);

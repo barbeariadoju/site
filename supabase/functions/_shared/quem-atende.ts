@@ -25,7 +25,9 @@ export const julianoAtende = (iso: string, hhmm: string) => {
   if (wd < 2) return false
   const t = min(hhmm)
   if (t < 8 * 60 + 30) return false
-  return wd === 6 ? t < 12 * 60 : t < 16 * 60 + 30
+  // v29.425.0 (Juliano 17/12/2026): a partir de 19/12 o sábado é todo do Dwight.
+  if (wd === 6) return dia < '2026-12-19' && t < 12 * 60
+  return t < 16 * 60 + 30
 }
 
 /** "Não tem com o Juliano?", "quero com o Ju", "prefiro o Juliano", "pode ser com o Juliano" (texto já normalizado). */
@@ -49,4 +51,4 @@ export const mantemComParceiro = (q: string) => {
     || /\b(seguir|manter|deixar)\s+(da forma|do jeito|como)\s+(que\s+)?esta\b/.test(t)
 }
 
-export const REGRA_EQUIPE = 'De terça a sexta, até as 16h30, e no sábado, até as 12h, quem atende é o Juliano; depois disso, o Dwight, barbeiro parceiro da casa.'
+export const REGRA_EQUIPE = 'De terça a sexta, até as 16h30, quem atende é o Juliano; depois disso, o Dwight, barbeiro parceiro da casa. No sábado quem atende é o Dwight.'

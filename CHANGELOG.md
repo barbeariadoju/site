@@ -1,3 +1,30 @@
+## 29.425.0 — Sábado inteiro com o Dwight, último horário 19h30/17h30 e véspera de Natal e de Ano-Novo abertas
+
+**Por quê.** Pedidos do Juliano em 17/12/2026: "aos sábados agora ele que vai atender todos os clientes sozinho a partir
+deste próximo dia 19"; "pode aceitar agendamento até 19:30" (e 17h30 no sábado), passando um pouco das 20h/18h;
+"dia 24 e dia 31 o Dwight vai trabalhar das 9 às 14hs"; "pare de avisar os clientes que vamos fechar".
+
+- **Escala (`professional_schedules`):** a linha do Juliano no sábado saiu; a do Dwight virou 08h30–18h. As 8 reservas
+  de 19/12 que estavam com o Juliano passaram para o Dwight (`professional_id`), sem mexer em data/hora (o gatilho de
+  confirmação não dispara). Isso garante que entram no acerto da aba Equipe, que lê o profissional da reserva.
+- **Sem aviso a cliente (decisão do Juliano, "tenho medo dos caras declinarem"):** `partner_notice_candidates` deixa
+  de fora reserva de sábado e de dia extra. Ficou zero candidato. A confirmação de reserva NOVA continua dizendo "quem te
+  atende é o Dwight" (é o mesmo texto das tardes; não mudou).
+- **`closing_rule`:** padrão passou a último início 19h30 / término até 21h (ter-sex) e 17h30 / 19h (sáb). Contra o óbvio:
+  o corte de 19h45 que existia (início até 19h50) deixou de existir, porque a regra dele é "até 19:30". Em troca, serviço
+  longo pode começar às 19h30/17h30. O que se FALA ao cliente segue 20h/18h (`atendeAteH` na JuIA); a recusa por horário
+  tardio diz "o último horário é 19h30/17h30".
+- **24/12 e 31/12:** saíram os bloqueios de dia inteiro; entraram em `dias_extras` com o Dwight (último início 13h30,
+  término até 14h30) e bloqueio 07h–09h (abre às 9h). Google: horário especial 24 e 31 das 9h às 14h, 25/12 e 01/01
+  fechados (pelo Windsor, `set_special_hours`). 26/12 e 02/01 são sábados normais com o Dwight.
+- **Aviso de fechamento:** cron `bdj-aviso-fechamento` (36) DESLIGADO. Já tinham saído 10 avisos para 24–25/12 antes
+  do pedido (registrados em `closure_notices`); nenhuma correção foi enviada a eles.
+- **JuIA/webhook:** no sábado o Juliano não está "atendendo na cadeira" (`barbeariaAbertaAgora`, `naCadeira`);
+  `julianoAtende` devolve falso no sábado a partir de 19/12; `REGRA_EQUIPE` e o prompt da Equipe falam "o sábado é todo do
+  Dwight" e quem quer o Juliano ganha horário de terça a sexta antes das 16h30. Simulador: 153a-c e 171c-d ajustados à
+  régua nova (472 ok, 0 falharam); `npm test` verde (494 unit; 105 e2e na segunda rodada, 1 instável na primeira).
+- **Financeiro:** lançados 17/12 Contabilidade R$ 150,00, Insumos Procorte R$ 79,90 e Claude (assinatura) R$ 115,00.
+
 ## 29.424.0 — Revisão da JuIA de 17/12: "dps das 18h", matização e "tudo bem" repetido
 
 **Por quê.** Revisão diária (janela 16/12 9h → 17/12 9h: 211 mensagens, 35 telefones). Três erros reais, cada um com
