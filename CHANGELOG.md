@@ -1,3 +1,17 @@
+## 29.427.0 — Agradecimento da pesquisa leva o link da agenda
+
+**Por quê.** Pedido do Juliano (17/12/2026, com print de uma resposta "1" às 00h15): na última mensagem da pesquisa
+"deixar o link de agendamento pro cliente agendar seu retorno... mostrar que é simples numa msg curta e objetiva".
+
+- `whatsapp-webhook`: quem já avaliou no Google (e quem não recebe o pedido de avaliação) passa a receber "Que bom saber
+  disso! Obrigado pela preferência." + "Quando quiser o próximo, é só escolher o horário por aqui, leva menos de um
+  minuto:" + `/agendar/?utm_source=whatsapp&utm_medium=pesquisa&utm_campaign=proximo_horario`. O convite de marcar o
+  @barbeariadoju_ no Instagram saiu dessa mensagem (um pedido só por mensagem, regra de 25/11).
+- Contra o óbvio: quem ainda NÃO avaliou continua recebendo só o pedido do Google, sem o link. São dois pedidos
+  diferentes e a avaliação pesa mais no Maps.
+- A oferta de reservar o retorno pela JuIA ("me responde sim") continua desligada (v29.354.0, caso Lucas): o link não
+  abre conversa, o cliente marca sozinho. A UTM separa no GA4 o que vier daqui.
+
 ## 29.426.0 — Caso Juliano Prando: "quero marcar hoje também" ficou sem resposta
 
 **Por quê.** Print do Juliano (17/12, 10h44). O cliente tinha horário na quarta 23/12 e pediu "Tem vaga hoje". A JuIA

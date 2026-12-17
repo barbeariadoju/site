@@ -2295,6 +2295,7 @@ Deno.serve(async (request: Request) => {
               } catch (e) { console.error('[whatsapp-webhook] oferta de retorno na saída', e) }
               // v29.376.0 (Juliano, 25/11/2026, caso Edgard: menos palavras): agradece e um pedido só; saíram
               // "já nos avaliou? responda 1" e o convite de sugestão. O "1" de quem já avaliou continua entendido.
+              const PROXIMO_HORARIO_TXT = 'Quando quiser o próximo, é só escolher o horário por aqui, leva menos de um minuto:\nhttps://www.barbeariadoju.com.br/agendar/?utm_source=whatsapp&utm_medium=pesquisa&utm_campaign=proximo_horario'
               const reply = ofertaRetorno
                 ? (alreadyReviewed
                   ? `Que bom saber disso! Obrigado pela preferência.\n\n${ofertaRetorno}\n\nSe postar no Instagram, marque o *@barbeariadoju_* (com o _ no final).`
@@ -2308,9 +2309,11 @@ Deno.serve(async (request: Request) => {
                 // de avaliação (um CTA por mensagem; o Google vale mais pro SEO local).
                 // ATENÇÃO: existe uma conta homônima @barbeariadoju (SEM underline) — cliente
                 // real já marcou a errada. O underline no fim faz parte do nosso handle.
-                ? 'Que bom saber disso! Obrigado pela preferência.\n\nSe postar no Instagram, marque o *@barbeariadoju_* (com o _ no final).'
+                // v29.427.0 (Juliano, 17/12/2026): quem já avaliou (ou não recebe o pedido do Google) ganha o link
+                // da agenda para o próximo horário, no lugar do convite do Instagram. Curto: mostra que é simples.
+                ? `Que bom saber disso! Obrigado pela preferência.\n\n${PROXIMO_HORARIO_TXT}`
                 : skipGoogleAsk
-                  ? 'Que ótimo saber disso! Obrigado pela preferência.'
+                  ? `Que ótimo saber disso! Obrigado pela preferência.\n\n${PROXIMO_HORARIO_TXT}`
                   : `Que ótimo saber disso! Obrigado pela preferência.\n\nSe puder, deixe sua avaliação no Google (leva menos de um minuto):\n${trackedReviewLink}`
               await sendWhatsapp(phone, reply, true)
               // Marca que a etapa 2 saiu — é isso que permite interpretar um "1" seguinte
