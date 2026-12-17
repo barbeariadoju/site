@@ -1,3 +1,29 @@
+## 29.424.0 — Revisão da JuIA de 17/12: "dps das 18h", matização e "tudo bem" repetido
+
+**Por quê.** Revisão diária (janela 16/12 9h → 17/12 9h: 211 mensagens, 35 telefones). Três erros reais, cada um com
+cenário no simulador (198-200; 472 ok, 0 falharam) e `npm test` verde (494 unit + 105 e2e).
+
+- **Caso João (17/12, 08h00):** "Como vai demorar, que hrs a barbearia fecha? Pra mim teria que ser dps das 18h" recebeu
+  "Hoje às 18:00 já está ocupado. O mais próximo que tenho é 18:25" — ele nunca pediu 18:00, e "dps" não contava como
+  "depois". Agora `normalize` troca "dps" por "depois", e quando a frase tem piso ("depois das 18") e há horário depois
+  dele, a resposta vai direto: "Hoje depois das 18h tenho 18:25 ou 19:45. Serve pra você?". O "18:00 está ocupado"
+  continua para quem pede 18:00 mesmo, e para "16h ou logo após" (caso Vytor de setembro). O Juliano já tinha
+  respondido o João na mão (fecha 20h30, último horário de corte 19h50); o cliente achou o platinado caro e liberou.
+- **Caso Kawã (16/12, 10h33):** "Quanto que fica pra matizar o cabelo?" ouviu que não existe matização e, no lugar, o
+  preço da Pigmentação Capilar (Tintura), R$ 50. Matizar é manutenção de luzes/platinado, não tintura, e o Juliano
+  decide caso a caso (ofereceu em cortesia). Pergunta sobre matização/tonalizante vira resposta fixa + passagem para o
+  Juliano. Elogio do tipo "gostei do matizador" não entra (fica com a leitura de retorno do cliente).
+- **Caso Kelvin (16/12, 15h57):** "Tudo bem! Quais são os próximos dias e horários…?" ouviu "Tudo bem por aqui, e você?"
+  pela segunda vez: a mensagem passava de 50 caracteres e o "?" do pedido fazia o "tudo bem!" contar como pergunta.
+  Em mensagem longa, a resposta ao nosso "e você?" passa a ser lida na cabeça da mensagem.
+- **Visto, sem correção:** Bsg e Carlos (já tratados na 29.421.0); Cauã (luzes: a JuIA perguntou se registrava as luzes
+  e 15 s depois mandou horários de 140 min, porque chegaram dois áudios seguidos; o Juliano assumiu e o cliente ficou só
+  com o corte; não houve dano); Marcelo (22/12 às 17h30 tomado, ofereceu 15h00 e recusou, depois marcou sábado 8h30);
+  Vanessa (Bernardo estranhou o Dwight e gostou do corte); Fernando (pedido de remédio passado ao Juliano, certo);
+  uma mídia sem texto de um número sem histórico (16/12 09h32), sem resposta, que é o comportamento previsto.
+- **Financeiro, mesmo dia:** despesas de 17/12 lançadas a pedido do Juliano: Contabilidade R$ 150,00 e insumos Procorte
+  Barbearia R$ 79,90 (forma de pagamento não informada, como `outro`).
+
 ## 29.423.0 — Encaixe por ajuste fino: a agenda chega os vizinhos 5-10 min sozinha (16/12)
 
 **Por quê.** No dia 16 o Juliano antecipou o Vytor (17h20 → 17h10) e o Alexandre (5 min) para abrir 45 min, e a

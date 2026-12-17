@@ -2597,5 +2597,30 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('197a raspar + barba vira o combo Raspar a cabeça + Barba Express', (r.state?.services || []).join() === 'Raspar a cabeça + Barba Express', { reply: r.reply, services: r.state?.services })
   checar('197b com vaga de 65 min não diz "agenda cheia"', !/agenda já está cheia/.test(r.reply) && !/já inclui o que Raspar/.test(r.reply), r.reply)
 }
+// 198. v29.424.0 — caso João (17/12/2026, 08h00): "Como vai demorar, que hrs a barbearia fecha? Pra mim teria que ser dps
+// das 18h" virou "Hoje às 18:00 já está ocupado" — "dps" não contava como "depois".
+{
+  const r = await turno({ msg: 'Pra mim teria que ser dps das 18h', state: { name: 'Joao Teste', services: ['Corte de cabelo'], date: amanha, upsell_offer_done: true },
+    history: [{ role: 'assistant', content: 'Amanhã tenho 08:30, 14:10, 16:30 ou 19:45. Qual fica melhor?' }],
+    ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, time: '18:00' } }, contexto: ctxCliente('Joao Teste'), vagas: { [amanha]: ['08:30', '14:10', '16:30', '18:25', '19:45'] } })
+  console.log('   198:', r.reply)
+  checar('198 "dps das 18h" é depois das 18, não "18:00 ocupado"', !/18:00 já está ocupado/.test(r.reply) && /18:25/.test(r.reply), r.reply)
+}
+// 199. v29.424.0 — caso Kawã (16/12/2026, 10h33): "quanto que fica pra matizar o cabelo?" ouviu a Tintura (R$ 50).
+{
+  const r = await turno({ msg: '🎙️ Oi Ju, tudo bem? Quanto que fica pra matizar o cabelo?', state: { name: 'Kawa Teste' }, history: [],
+    ai: { intent: 'other', reply: 'Não temos matização. Se for a Pigmentação Capilar (Tintura), o valor é R$ 50,00.', updates: { services: ['Pigmentação Capilar (Tintura)'] } }, contexto: ctxCliente('Kawa Teste') })
+  console.log('   199:', r.reply)
+  checar('199 matização vai pro Juliano, sem oferecer tintura', /Juliano/.test(r.reply) && !/Tintura|R\$ 50/.test(r.reply), r.reply)
+}
+// 200. v29.424.0 — caso Kelvin (16/12/2026, 15h57): "Tudo bem! Quais são os próximos dias e horários disponíveis pra
+// corte?" ouviu "Tudo bem por aqui, e você?" pela segunda vez.
+{
+  const r = await turno({ msg: 'Tudo bem! Quais são os próximos dias e horários disponíveis pra corte?', state: { name: 'Kelvin Teste' },
+    history: [{ role: 'user', content: 'Boa tarde! Tudo bem?' }, { role: 'assistant', content: 'Boa tarde, Kelvin! Tudo bem por aqui, e você? Como posso te ajudar hoje?' }],
+    ai: { intent: 'availability', reply: 'Tenho vaga amanhã.', updates: { services: ['Corte de cabelo'] } }, contexto: ctxCliente('Kelvin Teste'), vagas: { [amanha]: ['10:00', '11:00'] } })
+  console.log('   200:', r.reply)
+  checar('200 não repete "tudo bem por aqui, e você?"', !/e você\?/.test(r.reply), r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

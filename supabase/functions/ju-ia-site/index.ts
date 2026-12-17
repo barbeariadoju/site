@@ -47,7 +47,9 @@ const money=(n:number)=>`R$ ${Number(n).toFixed(2).replace('.',',')}`
 // "hoje", o dia pedido ficou vazio, a agenda foi pro próximo dia aberto sem explicar que segunda não
 // abre, e a resposta saiu "Consigo te atender amanhã sim!" a quem perguntou de HOJE. Abreviações de
 // WhatsApp viram a palavra inteira já na normalização, pra toda leitura do arquivo enxergar igual.
-const normalize=(s='')=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\bhj\b/g,'hoje').replace(/\bamnh?\b/g,'amanha').replace(/\b(nn|naum)\b/g,'nao').replace(/\b(pk|pq|pqe|porq)\b/g,'porque').replace(/\bpe d[oa] (cabelo|nuca)\b|\bpezim\b/g,'pezinho').replace(/\bsom?bran?celha/g,'sobrancelha').replace(/\b(nabalha|navaia|navalia|navalah|navlha|nevalha|navalhia|navaha)\b/g,'navalha') // v29.349.0: "nabalha" = navalha (caso Arthur); v29.334.0: "sombrancelha" = sobrancelha (caso Raul); v29.328.0: "pé do cabelo" = pezinho (caso Manoel); v29.281.0: vocabulário do Juliano (08/10/2026)
+// v29.424.0 — caso João (17/12/2026, 08h00): "Pra mim teria que ser dps das 18h" não contava como "depois" e virou
+// "Hoje às 18:00 já está ocupado" (ele nunca pediu 18:00). "dps" = depois, como já dizia o prompt.
+const normalize=(s='')=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\bhj\b/g,'hoje').replace(/\bdps\b/g,'depois').replace(/\bamnh?\b/g,'amanha').replace(/\b(nn|naum)\b/g,'nao').replace(/\b(pk|pq|pqe|porq)\b/g,'porque').replace(/\bpe d[oa] (cabelo|nuca)\b|\bpezim\b/g,'pezinho').replace(/\bsom?bran?celha/g,'sobrancelha').replace(/\b(nabalha|navaia|navalia|navalah|navlha|nevalha|navalhia|navaha)\b/g,'navalha') // v29.349.0: "nabalha" = navalha (caso Arthur); v29.334.0: "sombrancelha" = sobrancelha (caso Raul); v29.328.0: "pé do cabelo" = pezinho (caso Manoel); v29.281.0: vocabulário do Juliano (08/10/2026)
 
 // v29.141.0 — REGISTRO ÚNICO DA ÚLTIMA PERGUNTA (pedido do Juliano, 05/09/2026).
 //
@@ -1954,6 +1956,16 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    &&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
    pediuHumano=true
    reply='Sobre o pagamento para depois, quem combina é o Juliano. Já avisei ele, e ele te responde por aqui.'
+   replyHumanoFixo=reply
+   intent='handoff';handoff=true;actions=[]
+   for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
+  }
+  // v29.424.0 — caso Kawã (16/12/2026, 10h33): "Quanto que fica pra matizar o cabelo?" ouviu "no catálogo não temos
+  // matização; se for a Pigmentação Capilar (Tintura), R$ 50". Matizar é manutenção da química (luzes, platinado), não
+  // é tintura, e o Juliano decide caso a caso (ofereceu em cortesia). Resposta fixa + handoff, sem trocar de serviço.
+  else if(/\b(matiz\w*|tonaliz\w*)\b/.test(q)&&(/\?/.test(message)||/\b(quanto|valor|preco|faz|fazem|faria|fica|ficaria|marcar|agendar|horario|da pra|consegue|precis\w*)\b/.test(q))&&!/\b(gostei|amei|curti|adorei|ficou)\b/.test(q)&&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
+   pediuHumano=true
+   reply='A matização depende de como está a cor do seu cabelo, então quem define é o Juliano. Já avisei ele, e ele te responde por aqui.'
    replyHumanoFixo=reply
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
@@ -6083,7 +6095,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // mensagem é "depois deste" (ver depoisSemHora, perto do extractRequestedTime).
       next.last_requested_time=effectiveTime
       next.last_requested_date=next.date
-      reply=proximos.length===2
+      // v29.424.0 — caso João (17/12/2026): quem pediu "depois das 18h" nunca pediu 18:00; "18:00 já está ocupado"
+      // soava como recusa. Com piso na frase e horário depois dele, a resposta vai direto aos horários.
+      const pisoNaFrase=soDepois.length&&!foiOferecido&&/\b(depois|apos|pos)\s+(d[ao]s?|as|a)\b|a partir d/.test(normalizedQuestion)&&!/\bou (logo )?(depois|apos|pos)\b/.test(normalizedQuestion)
+      reply=pisoNaFrase
+       ? `${emDiaCap(next.date)} depois das ${horaFalada(effectiveTime)} tenho ${proximos.join(' ou ')}. Serve pra você?`
+       : proximos.length===2
        ? `${motivo} O mais próximo que tenho é ${proximos[0]} ou ${proximos[1]}. Serve pra você?${sobra}`
        : `${motivo} O mais próximo que tenho é ${proximos[0]}. Serve pra você?${sobra}`
       actions=[...proximos,...resto.slice(0,4)].map((t:string)=>({label:t,message:t}))
@@ -6916,7 +6933,11 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  const saudMatch=saudCabeca?saudCabeca.match(SAUDACAO_RE):null
  // A resposta dele ao nosso "e você?" ("tudo bem também", "ótimo, obrigado") não é saudação
  // nova nem pergunta: reage curto e vai pro que ele precisa — sem "e você?" de novo (loop).
- const respondeuComoEsta=/e voce\?/.test(normalize(ultimaFalaJuIA))&&saudTexto.length<=50&&/^(?:(?:tudo|td|to|tou|estou|ta|eu tb|eu tbm|aqui)\s*)?(?:bem|otimo|otima|joia|tranquilo|certo|de boa|suave|na paz|melhor|firme|beleza|blz)(?:\s*(?:tambem|tbm|demais|por aqui|gracas a deus|e voce\??|e vc\??))*[\s!.,]*(?:obrigad[oa]|valeu|brigado)?(?:\s*por perguntar)?[\s!.,?]*$/.test(saudTexto)
+ // v29.424.0 — caso Kelvin (16/12/2026, 15h57): "Tudo bem! Quais são os próximos dias e horários…?" passava de 50
+ // caracteres e o "tudo bem!" da cabeça virou pergunta (o "?" do pedido contava): ouviu "Tudo bem por aqui, e você?"
+ // pela segunda vez. Em mensagem longa, a resposta ao nosso "e você?" é lida na cabeça.
+ const textoComoEsta=saudLonga?saudCabeca:saudTexto
+ const respondeuComoEsta=/e voce\?/.test(normalize(ultimaFalaJuIA))&&textoComoEsta.length<=50&&/^(?:(?:tudo|td|to|tou|estou|ta|eu tb|eu tbm|aqui)\s*)?(?:bem|otimo|otima|joia|tranquilo|certo|de boa|suave|na paz|melhor|firme|beleza|blz)(?:\s*(?:tambem|tbm|demais|por aqui|gracas a deus|e voce\??|e vc\??))*[\s!.,]*(?:obrigad[oa]|valeu|brigado)?(?:\s*por perguntar)?[\s!.,?]*$/.test(textoComoEsta)
  const perguntouComoEstou=Boolean(!respondeuComoEsta&&saudMatch&&saudMatch[2]&&(/\?/.test(saudTexto)||/^(tudo|td|como)/.test(saudMatch[2])))
  const saudacaoIsolada=!saudLonga&&!respondeuComoEsta&&Boolean(saudMatch&&(saudMatch[1]||perguntouComoEstou))
  // v29.314.0 (caso Kelvin): "bom dia" na frente de um pedido também ganha o "Bom dia, Kelvin!" de volta.
