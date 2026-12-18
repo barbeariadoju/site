@@ -2693,5 +2693,23 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('206b teto "15e30" lido: não oferece 16:15', !/16:15|15:30\?/.test(r2.reply), r2.reply)
   console.log('   206:', r.reply, '\n       ', r2.reply)
 }
+// 207. v29.430.0 — caso Thomas (18/12/2026, 10h39): texto pronto do site leva o link primeiro e segue com a JuIA.
+{
+  const site = 'Olá, vim pelo site da Barbearia do Ju e quero falar com o barbeiro.\n\n[#bctwzo2a]'
+  const ai = { intent: 'handoff', reply: 'Vou avisar o Juliano.', updates: {}, handoff: true }
+  const r = await turno({ msg: site, ai })
+  checar('207a texto do site: mesma saudação com o link, sem chamar o Juliano', /\/agendar\/\?utm_source=whatsapp&utm_medium=mensagem-site/.test(r.reply) && /seguimos por aqui mesmo/.test(r.reply) && !/Juliano/.test(r.reply) && !r.handoff && /^(Bom dia|Boa tarde|Boa noite)/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Olá! Vim pelo site da Barbearia do Ju.\n\n[#ctzky4ki]', ai: { intent: 'other', reply: 'Como posso ajudar?', updates: {} } })
+  checar('207b a outra frase do site também', /mensagem-site/.test(r2.reply) && !r2.handoff, r2.reply)
+  const r3 = await turno({ msg: site + '\nTem horário amanhã de manhã para corte?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dia1, period: 'morning', services: ['Corte de cabelo'] } }, vagas: { [dia1]: ['09:10', '10:00'] } })
+  checar('207c com pedido junto: responde o pedido, sem chamar o Juliano', !/vou avisar o Juliano/i.test(r3.reply) && !r3.handoff, r3.reply)
+  const r4 = await turno({ msg: 'quero falar com o barbeiro', ai })
+  checar('207d pedido escrito pela pessoa continua indo pro Juliano', r4.handoff === true && /Juliano/.test(r4.reply), r4.reply)
+  const r5 = await turno({ msg: site, ai, contexto: ctxCliente('Ana Teste'), futuros: [{ id: 'x', booking_date: dia1, start_time: '10:00:00', service_name: 'Corte de cabelo', status: 'confirmed' }] })
+  checar('207e quem já tem horário ouve o horário dele', /10:00/.test(r5.reply) && !/agendar\//.test(r5.reply) && !r5.handoff, r5.reply)
+  const r6 = await turno({ msg: 'Gostaria de marcar um horário pra hj ou amanhã de manhã', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje, period: 'morning' } }, vagas: { [hoje]: ['23:30', '23:45'], [amanha]: ['09:10', '10:00'] } })
+  checar('207f a conversa segue com horários', !r6.handoff && !/vou avisar/i.test(r6.reply), r6.reply)
+  console.log('   207:', [r, r2, r3, r4, r5, r6].map((x) => x.reply).join('\n        --- '))
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

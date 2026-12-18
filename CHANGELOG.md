@@ -1,3 +1,12 @@
+## 29.430.0 — Quem chega pelo site recebe a saudação com o link da agenda (pedido do Juliano, 18/12)
+
+Caso Thomas (18/12, 10h39): o texto pronto do botão do site, "Olá, vim pelo site da Barbearia do Ju e quero falar com o
+barbeiro", era lido como pedido de falar com uma pessoa e ouvia "Vou avisar o Juliano agora mesmo; ele está atendendo".
+Nas palavras do Juliano, o cliente foi "meio que jogado de lado" (ele insistiu e marcou 11:45). Agora esse texto recebe a
+mesma saudação do "bom dia" (29.428.0): link da agenda ou seguir por ali, sem chamar o Juliano. Quem já tem horário ouve o
+horário dele. "Quero falar com o Juliano" escrito pela própria pessoa continua indo pra ele. Link com
+`utm_medium=mensagem-site`, para medir separado. Simulador: cenário 207.
+
 ## 29.429.0 — Sábado 19/12 abre às 8h (pedido do Juliano, 18/12)
 
 "Permita agendamento a partir das 8hs da manhã, assim temos chance de cair mais cliente pro Dwight atender." A abertura

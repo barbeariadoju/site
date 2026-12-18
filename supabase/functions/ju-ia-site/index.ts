@@ -917,6 +917,13 @@ Deno.serve(async req=>{
   if(m){attribToken=m[1].toLowerCase();message=message.replace(m[0],'').trim()}
   if(!message)message='Olá!'
  }
+ // v29.430.0 — pedido do Juliano (caso Thomas, 18/12/2026, 10h39): o texto pronto do botão do site ("Olá, vim pelo site da
+ // Barbearia do Ju e quero falar com o barbeiro") virava "vou avisar o Juliano" e parava a conversa. Quem chega assim quer
+ // marcar: recebe o link da agenda primeiro e a conversa segue com a JuIA. Só o texto do botão; "quero falar com o Juliano"
+ // escrito pela pessoa continua indo pra ele.
+ const RE_TEXTO_DO_SITE=/ol[aá][\s,!.]*vim pelo site da barbearia do ju(?:\s+e quero falar com o barbeiro)?[\s.!]*/i
+ const soTextoDoSite=RE_TEXTO_DO_SITE.test(message)&&!message.replace(RE_TEXTO_DO_SITE,'').replace(/\b(oi+|ol[aá]|bom dia|boa tarde|boa noite)\b/gi,'').replace(/[^\p{L}\p{N}]/gu,'')
+ message=message.replace(/(vim pelo site da barbearia do ju)\s+e quero falar com o barbeiro/i,'$1')
  const state=body.state&&typeof body.state==='object'?body.state:{}
  // v29.222.0 — caso Marcello (23/09/2026, 10h03): a conversa anterior dele foi em 09/09 e o estado
  // guardou date=2026-09-09. Duas semanas depois, respondendo ao convite de retorno, ele escreveu
@@ -7157,7 +7164,16 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    intent='handoff';handoff=true;actions=[]
   }
  }
- if(isFirstMessage||saudacaoIsolada||cumprimentouComPedido){
+ // v29.430.0: texto pronto do botão do site (ver soTextoDoSite): a mesma saudação com o link da agenda, e a conversa segue por aqui.
+ const respondeTextoDoSite=soTextoDoSite&&!pediuHumano&&!bookingsEmAndamento.length
+ if(respondeTextoDoSite){
+  const jaTem=(Array.isArray(upcomingBookings)?upcomingBookings:[])[0]
+  reply=jaTem
+   ?`Você já tem horário marcado ${emDia(jaTem.booking_date)} às ${String(jaTem.start_time||'').slice(0,5)} (${jaTem.service_name}). Quer ajustar alguma coisa nele ou marcar outro?`
+   :`Espero que esteja tudo bem com você! ${convitePeloLink.replace('utm_medium=saudacao','utm_medium=mensagem-site')||'Como posso te ajudar hoje?'}` // mesma saudação do "bom dia" (Juliano, 18/12)
+  intent='other';handoff=false;actions=[]
+ }
+ if(isFirstMessage||saudacaoIsolada||cumprimentouComPedido||respondeTextoDoSite){
   const crmName=hasCustomer?String(context?.name||'').trim():''
   // v29.312.0 (final 0175, 27/10 18h04): nome do WhatsApp sem letra (emoji) caía no padrão do
   // firstName e saía "Boa noite, cliente!". Na saudação, sem nome é sem nome.
