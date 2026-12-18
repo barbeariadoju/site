@@ -1,3 +1,10 @@
+## 29.431.0 — Todos os sábados abrem às 8h (pedido do Juliano, 18/12)
+
+A abertura das 8h de 19/12 (29.429.0) virou a regra de todo sábado, dia do Dwight. Terça a sexta segue 8h30. Mudou em:
+agenda (`abertura_do_dia`, migração 248; a linha de 19/12 saiu da tabela de exceções), JuIA, rodapé e textos do site, schema
+da home, llms.txt, SEO-CITACOES-PACOTE.md e horário do Google. A JuIA dizia "das 8h30 às 20h30" numa resposta fixa; corrigido para 20h.
+Os anúncios e o perfil comercial do WhatsApp não são alcançados daqui.
+
 ## 29.430.0 — Quem chega pelo site recebe a saudação com o link da agenda (pedido do Juliano, 18/12)
 
 Caso Thomas (18/12, 10h39): o texto pronto do botão do site, "Olá, vim pelo site da Barbearia do Ju e quero falar com o

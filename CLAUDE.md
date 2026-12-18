@@ -136,7 +136,7 @@ automação (input dentro de iframe, janela de arquivo nativa). Pela API funcion
 `ADDITIONAL`; `PRODUCT` devolve 400 nesta categoria de negócio. Toda foto passa pelo crivo
 antes (Read na imagem): nada de cliente, nada de cabo/tomada/bagunça no quadro, e **nunca a
 placa física de horário** sem retoque — ela mostra 8h30–18h/8h30–14h (o horário real é 8h30–20h /
-8h30–18h desde 12/12/2026, com o Dwight — a abertura bate, o fechamento não) e o Juliano decidiu em 16/09/2026 deixar assim (a designer não responde). Toda foto de
+8h–18h no sábado desde 19/12/2026, com o Dwight — só a abertura de terça a sexta bate) e o Juliano decidiu em 16/09/2026 deixar assim (a designer não responde). Toda foto de
 fachada passa pela correção digital das duas linhas antes de ir pro perfil. E a interface
 abre sozinha o overlay *"Escolha o elemento para o qual você está enviando
 feedback"* quando o clique erra o alvo: **nunca interaja com ele**, recarregue.
