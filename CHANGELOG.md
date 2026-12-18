@@ -1,3 +1,8 @@
+## 29.428.1 — Segunda 21/12 aberta com o Dwight das 14h às 20h (pedido do Juliano, 18/12)
+
+Só dados, igual à segunda 14/12 (29.408.0): `dias_extras` (último início 19h30, término até 21h, a régua de terça a sexta
+desde a 29.425.0) + bloqueio manual 07h–14h. Horário especial do Google refeito com 21, 24, 25, 31/12 e 01/01 (a ação substitui a lista inteira).
+
 ## 29.428.0 — "Bom dia" já leva o link da agenda, e revisão da JuIA de 18/12
 
 **Por quê.** Ideia do Juliano (18/12/2026): na resposta ao "bom dia" solto, oferecer o link para agendar ou seguir pela
