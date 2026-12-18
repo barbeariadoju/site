@@ -1,3 +1,11 @@
+## 29.429.0 — Sábado 19/12 abre às 8h (pedido do Juliano, 18/12)
+
+"Permita agendamento a partir das 8hs da manhã, assim temos chance de cair mais cliente pro Dwight atender." A abertura
+08:30 estava fixa em cinco funções do banco. Agora `abertura_do_dia(data)` responde 08:30, ou a hora da tabela
+`aberturas_especiais` no dia marcado (migração 247). Só 19/12 está marcado; os outros dias seguem 08:30. A escala do Dwight
+no sábado começa às 08:00. JuIA conhece a abertura especial, e o horário especial do Google tem 19/12 das 8h às 18h.
+Limite conhecido: perguntada só "qual o horário de atendimento?", a JuIA respondeu o sábado padrão (8h30), sem citar a exceção.
+
 ## 29.428.1 — Segunda 21/12 aberta com o Dwight das 14h às 20h (pedido do Juliano, 18/12)
 
 Só dados, igual à segunda 14/12 (29.408.0): `dias_extras` (último início 19h30, término até 21h, a régua de terça a sexta

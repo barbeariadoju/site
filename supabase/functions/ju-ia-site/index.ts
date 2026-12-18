@@ -24,6 +24,8 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',ye
 // escala vem da tabela dias_extras (RPC dias_abertos_extra), carregada no início de cada conversa. Domingo/segunda só
 // são "não abre" quando NÃO estão nessa lista.
 let DIAS_EXTRAS=new Set<string>()
+let ABERTURAS:Record<string,string>={} // v29.429.0: dia que abre fora das 08:30 (aberturas_especiais)
+const abreAs=(iso:string)=>ABERTURAS[iso]||'08:30'
 let ESCALA_EXC:any[]=[] // v29.405.0: troca de escala num dia comum (escala_excecoes)
 const naoAbrePelaSemana=(iso:string)=>{const wd=new Date(iso+'T12:00:00-03:00').getUTCDay();return (wd===0||wd===1)&&!DIAS_EXTRAS.has(iso)}
 // v29.190.0 — caso 12/09 18h41 (sábado à noite): "ele está atendendo na cadeira" com a barbearia
@@ -877,6 +879,7 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return respond({error:'Método não permitido.'},405)
  const body=await req.json().catch(()=>({}))
  try{const sbx=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:dx}=await sbx.rpc('dias_abertos_extra');DIAS_EXTRAS=new Set((dx||[]).map((x:any)=>String(x.dia).slice(0,10)))}catch(e){console.error('[ju-ia-site] dias_abertos_extra',e)}
+ try{const sba=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:ab}=await sba.rpc('aberturas_especiais_futuras');ABERTURAS=Object.fromEntries((Array.isArray(ab)?ab:[]).map((x:any)=>[String(x.dia).slice(0,10),String(x.abre).slice(0,5)]))}catch(e){console.error('[ju-ia-site] aberturas_especiais',e)}
  try{const sbe=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);const {data:ex}=await sbe.rpc('escala_excecoes_futuras');ESCALA_EXC=ex||[];setExcecoesEscala((ex||[]).map((x:any)=>({dia:String(x.dia).slice(0,10),ini:String(x.start_time).slice(0,5),fim:String(x.end_time).slice(0,5),juliano:!!x.is_owner})))}catch(e){console.error('[ju-ia-site] escala_excecoes_futuras',e)}
  // v29.142.0 — quem chama é o próprio backend? (JWT com role service_role, ou a mesma chave do
  // env — é como o whatsapp-webhook e a chamada interna da segunda parte chamam). Define o teto
@@ -1367,7 +1370,7 @@ Você é a JuIA, atendente e consultora comercial da Barbearia do Ju, no WhatsAp
 - Se você listou 2 ou mais opções e o cliente só pergunta o valor, isso não é escolha: responda o preço de cada uma e mantenha a pergunta aberta.`,
 `# AGENDA E HORÁRIOS
 - Abreviações comuns do cliente: "nn"/"n" = não, "pk"/"pq" = porque, "vc" = você, "hj" = hoje, "amnh" = amanhã, "tb"/"tbm" = também, "dps" = depois, "blz" = beleza. "Amanhã nn dá" é recusa do dia, nunca pedido.
-- Funcionamento: terça a sexta 08:30–20:00; sábado 08:30–18:00; domingo e segunda fechado. O último horário de INÍCIO é 19:30 de terça a sexta e 17:30 no sábado, qualquer que seja o serviço (pode passar um pouco das 20:00/18:00, decisão do Juliano em 17/12/2026); quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
+- Funcionamento: terça a sexta 08:30–20:00; sábado 08:30–18:00; domingo e segunda fechado.${Object.keys(ABERTURAS).length?` Abertura especial (vale só nestas datas): ${Object.entries(ABERTURAS).map(([d,h])=>`${formatDateBR(d)} a partir das ${h}`).join('; ')}.`:''} O último horário de INÍCIO é 19:30 de terça a sexta e 17:30 no sábado, qualquer que seja o serviço (pode passar um pouco das 20:00/18:00, decisão do Juliano em 17/12/2026); quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
 - Equipe (desde 03/12/2026; sábado mudou em 19/12/2026): de terça a sexta, até as 16:30, quem atende é o Juliano; a partir das 16:30, o Dwight, barbeiro parceiro da casa. O sábado é todo do Dwight. O sistema avisa isso sozinho na confirmação da reserva; se o cliente perguntar quem vai atender, responda por essa regra. Se o cliente fizer questão do Juliano, ofereça um horário de terça a sexta antes das 16:30 (no sábado o Juliano não atende). Nunca fale mal nem compare os dois. A barbearia abre às 08:30, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
 - O dia que o cliente ESCREVEU é o dia do pedido. Nunca troque por outro dia sem dizer. Dia em que não abrimos (domingo, segunda ou dia da lista de fechamento): a PRIMEIRA coisa da resposta é dizer que naquele dia não abrimos, e só depois ofereça o dia seguinte, como pergunta. Se ele disser só o número do dia, confira que dia da semana cai.
 - Horário fora do funcionamento: diga na hora, com clareza, e ofereça o possível mais próximo.
@@ -6041,8 +6044,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      actions=ultimoLivre?[{label:ultimoLivre,message:ultimoLivre}]:[]
      handoff=true
      extendedOffered=true // já respondido aqui; não cair no texto de horário ocupado
-    }else if(!extendedOffered&&minX(effectiveTime)<8*60+30){ // v29.280.0: abre 08:30 (era 8*60)
-     reply=`${emDiaCap(next.date)} a gente começa a atender 08:30 — às ${effectiveTime} ainda estamos fechados. ${primeiroLivre?`O primeiro horário que consigo é ${primeiroLivre}. Serve pra você?`:'Quer que eu veja outro dia?'}`
+    }else if(!extendedOffered&&minX(effectiveTime)<minX(abreAs(next.date))){ // v29.280.0: abre 08:30 (era 8*60)
+     reply=`${emDiaCap(next.date)} a gente começa a atender ${abreAs(next.date)} — às ${effectiveTime} ainda estamos fechados. ${primeiroLivre?`O primeiro horário que consigo é ${primeiroLivre}. Serve pra você?`:'Quer que eu veja outro dia?'}`
      actions=slotsSample(allSlots).map((t:string)=>({label:t,message:t}))
      extendedOffered=true
     }
@@ -7541,7 +7544,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // perguntas ficaram sem resposta. Pergunta de expediente leva o expediente, antes do resto.
  if(!handoff&&!pediuHumano&&String(reply||'').trim()&&!/8h30|08:30 às|das 8/.test(String(reply))
   &&/\b(qual|quais)\s+(e\s+)?(o\s+|os\s+)?(seu\s+|teu\s+|de\s+voces\s+)?horarios?\s+de\s+(atendimento|funcionamento|trabalho)\b|\b(que|q)\s+horas?\s+(voces\s+|vcs\s+|voce\s+|vc\s+)?(abre|abrem|fecha|fecham|atende|atendem)\b|\b(de|no|nos|aos)\s+sabados?\s+(voce|vc|voces|vcs)\s+(trabalha|trabalham|atende|atendem|abre|abrem)\b/.test(normalizedQuestion)){
-  reply=`Atendemos de terça a sexta, das 8h30 às 20h30, e no sábado, das 8h30 às 18h; domingo e segunda a barbearia não abre.\n\n${reply}`
+  reply=`Atendemos de terça a sexta, das 8h30 às 20h30, e no sábado, das 8h30 às 18h; domingo e segunda a barbearia não abre.${Object.entries(ABERTURAS).map(([d,h])=>` ${emDiaCap(d)} abrimos mais cedo, às ${h}.`).join('')}\n\n${reply}`
  }
  // v29.62.0 — aviso da regra das famílias (só quando o código tirou algo da lista). Cede a
  // vez quando a resposta já traz o aviso específico antigo de barba (29.50.0, "não pagar em
