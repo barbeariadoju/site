@@ -1,3 +1,10 @@
+## 29.432.0 — Mensagem repetida com o código interno do WhatsApp não abre segunda conversa (caso Pedro, 18/12)
+
+Às 13h49 o "Só corte" do Pedro chegou pelo telefone e, 9 s depois, de novo com um código de 15 dígitos no lugar do número.
+A JuIA tratou o código como outro cliente e gerou uma segunda resposta. Já tinha acontecido em agosto (três vezes). Agora o
+`whatsapp-webhook` ignora a cópia; se o telefone vier junto do código, segue na conversa certa; sem cópia e sem telefone,
+registra e avisa o Juliano, porque resposta enviada ao código não volta com id de envio. Regra em `_shared/codigo-interno.ts`, com teste.
+
 ## 29.431.0 — Todos os sábados abrem às 8h (pedido do Juliano, 18/12)
 
 A abertura das 8h de 19/12 (29.429.0) virou a regra de todo sábado, dia do Dwight. Terça a sexta segue 8h30. Mudou em:

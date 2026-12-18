@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { semEmoji } from '../_shared/sem-emoji.ts'
 import { primeiroNome } from '../_shared/comprovante.ts'
 import { telefoneCanonicoWhatsapp } from '../_shared/telefone-whatsapp.ts'
+import { ehCodigoInterno, telefoneJuntoDoCodigo, gemeaComTelefone } from '../_shared/codigo-interno.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { mensagemPrazo, diasDaOpcao, linhaValor, somarDiasIso, retornoTipicoDias, mensagemServicoConvite, servicoDaResposta, recusaDoConvite, aceiteTrazDiaOuHora, pedeOutroDiaSemDizer, PERGUNTA_OUTRO_DIA } from '../_shared/convite-retorno.ts'
 import { noticiaDificil, respostaSolidaria } from '../_shared/leitura-cliente.ts'
@@ -361,7 +362,7 @@ Deno.serve(async (request: Request) => {
     // (5546988887777). As 40+ buscas por telefone literal abaixo (convite de retorno, última
     // mensagem enviada, estado da conversa) não achavam nada pra 1 em cada 8 clientes.
     // Canonizado uma vez aqui; ver _shared/telefone-whatsapp.ts.
-    const phone = telefoneCanonicoWhatsapp(remoteJid.split('@')[0])
+    let phone = telefoneCanonicoWhatsapp(remoteJid.split('@')[0])
     if (phone.length < 10) return json({ ok: true, skipped: 'invalid_phone' })
 
     // Nome do contato como salvo no WhatsApp dele — usado pela JuIA pra saudação
@@ -377,6 +378,32 @@ Deno.serve(async (request: Request) => {
     // v29.394.0 — caso Julião (03/12/2026): "01" em resposta a lista numerada. Zero à esquerda em número
     // sozinho vale o número (lembrete, convite, pesquisa e a JuIA leem "1").
     if (!fromMe) text = text.replace(/^0([1-9])([\s!.,]*)$/, '$1$2')
+
+    // v29.432.0 — caso Pedro (18/12/2026, 13h49): "Só corte" chegou pelo telefone e, 9 s depois, de novo com o código
+    // interno do WhatsApp no lugar do número. A JuIA abriu uma segunda conversa com o código. Ver _shared/codigo-interno.ts.
+    //   gêmea já registrada com o telefone → ignora;  telefone veio junto → segue a conversa no telefone;
+    //   nenhum dos dois → registra e avisa o Juliano (resposta para o código não é entregue).
+    if (ehCodigoInterno(remoteJid)) {
+      const telefoneReal = telefoneCanonicoWhatsapp(telefoneJuntoDoCodigo(data))
+      console.log(JSON.stringify({ tag: 'codigo_interno', phone, telefone_junto: Boolean(telefoneReal), fromMe, campos: Object.keys(data?.key || {}) }))
+      if (fromMe) {
+        if (!telefoneReal) return json({ ok: true, skipped: 'lid_from_me' })
+      } else {
+        // Se as duas cópias chegarem quase juntas, dá tempo de a do telefone ser gravada primeiro.
+        await new Promise((r) => setTimeout(r, 3000))
+        const { data: recentes } = await admin.from('whatsapp_messages').select('phone, body').eq('direction', 'in')
+          .gte('created_at', new Date(Date.now() - 60 * 1000).toISOString()).limit(100)
+        if (gemeaComTelefone(text, recentes || [], telefoneReal)) return json({ ok: true, skipped: 'lid_duplicate' })
+        if (!telefoneReal || !text) {
+          await admin.from('whatsapp_messages').insert({ phone: telefoneReal || phone, direction: 'in', body: text || '[mídia ou mensagem sem texto]', sent_by: 'bot', evolution_message_id: messageId || null })
+          const pushLid = Deno.env.get('PUSH_WEBHOOK_SECRET')
+          if (pushLid) await fetch(`${supabaseUrl}/functions/v1/send-push`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-webhook-secret': pushLid },
+            body: JSON.stringify({ custom: { title: 'Mensagem sem telefone', body: `${pushName || 'Um cliente'}: ${text ? text.slice(0, 120) : 'foto, áudio ou arquivo'}\nO WhatsApp não informou o número. Veja no celular se já foi respondido.`, url: '/admin-mensagens.html?app=1', tag: `lid-${phone}` } }) }).catch(() => {})
+          return json({ ok: true, skipped: 'lid_sem_telefone' })
+        }
+      }
+      phone = telefoneReal
+    }
 
     // v29.274.2 — reconexão depois da restrição do WhatsApp (01-02/10/2026): ao ler o QR de novo, a
     // Evolution pode reentregar o que chegou enquanto estava desconectada (desde 13h15 de 01/10), e a JuIA
