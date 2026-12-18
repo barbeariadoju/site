@@ -1,3 +1,24 @@
+## 29.428.0 — "Bom dia" já leva o link da agenda, e revisão da JuIA de 18/12
+
+**Por quê.** Ideia do Juliano (18/12/2026): na resposta ao "bom dia" solto, oferecer o link para agendar ou seguir pela
+conversa. Os números sustentam: em 60 dias foram 159 saudações soltas, 88 viraram reserva em 24 h, e quem marcou escreveu em média
+7 mensagens. E a revisão diária (janela 17/12 9h → 18/12 9h25).
+
+- **Saudação com link:** "Se quiser agendar, é só escolher o horário por este link… Se preferir, seguimos por aqui mesmo: me
+  diz como posso te ajudar." Só no WhatsApp, só para quem não tem horário marcado, e não repete se a nossa última fala já
+  trouxe o link. UTM `whatsapp / saudacao`. Quem já chega com pedido ("tem horário hoje?") continua recebendo a resposta direta.
+- **Caso Marcelo (18/12, 08h31):** "tem alguma vaga hoje as 17:30?" levou o 1/2/3 da presença de volta; depois a pergunta "cancelo, mudo
+  ou mantenho os dois?" saiu três vezes apesar de "mantenha os 2" e "mude". Pedido de vaga agora desce para a JuIA; as duas
+  respostas são lidas; e quem só quer saber se tem horário vê os horários primeiro (a pergunta fica para quando escolhe a
+  hora, `conflito_adiado`). "Fim da tarde" passou a ser das 16h às 19h (antes começava às 12h).
+- **Caso Azrael (17/12, 14h36):** "agr", "msm" e "15e30" não eram lidos e a pergunta de período se repetiu.
+- **Caso Pedro (18/12, 09h22):** "Até que dia você vai estar trabalhando?" tem resposta com os dias fechados e especiais da agenda.
+- **Esposa do Magno (17/12, 21h29):** perguntar o horário de outra pessoa vai para o Juliano, sem oferecer vaga.
+- **Caso Gabriel (17/12, 17h08):** botox capilar passa a oferecer o Alisamento / Relaxamento, como o Juliano fez na mão.
+- Apelido com número ("PedroParca12") não é mais usado como nome.
+- Simulador: cenários 202-206. Ficam 9 falhas que já existiam antes desta versão: são cenários escritos com "amanhã" e
+  que não valem quando amanhã é sábado. `npm test` verde.
+
 ## 29.427.0 — Agradecimento da pesquisa leva o link da agenda
 
 **Por quê.** Pedido do Juliano (17/12/2026, com print de uma resposta "1" às 00h15): na última mensagem da pesquisa

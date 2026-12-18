@@ -1295,7 +1295,10 @@ Deno.serve(async (request: Request) => {
         if (pendingConfirmation && !juiaAwaitingAnswer && (!quotedTarget || quotedTarget === 'presence')) {
           const normalizedReply = normalize(text)
           const trimmedNormalized = normalizedReply.trim()
-          const ambiguousShortReply = trimmedNormalized.length <= 40
+          // v29.428.0 — caso Marcelo (18/12/2026, 08h31): "tem alguma vaga hoje as 17:30?" levou o 1/2/3 de volta. Pedido de
+          // vaga ou horário é pedido, não resposta torta ao lembrete: desce pra JuIA.
+          const pedeVaga = /\b(vagas?|encaixe)\b|\b(tem|teria|tera|consegue|da pra|daria)\b.{0,25}\b(horarios?|hora|hoje|hj|amanha)\b/.test(trimmedNormalized)
+          const ambiguousShortReply = trimmedNormalized.length <= 40 && !pedeVaga
           // v28.59.0 — menu numérico (1 confirmo / 2 remarcar / 3 cancelar), sugestão do
           // Juliano (caso Graziela). Números exatos seguem o mesmo padrão da pesquisa de
           // satisfação (^N com pontuação opcional); as palavras continuam valendo por

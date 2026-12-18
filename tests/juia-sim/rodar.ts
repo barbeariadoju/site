@@ -2634,5 +2634,64 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   console.log('   201:', r.reply)
   checar('201 "marcar hoje também" = manter os dois, mostra os horários de hoje', !/Antes de continuar|Só pra eu não errar/.test(r.reply) && /14:50/.test(r.reply), r.reply)
 }
+// 202. v29.428.0 — caso Marcelo (18/12/2026, 08h32): horário amanhã 08:30, "teria algum horario hoje?" ouviu três vezes "quer
+//      que eu cancele, mude ou mantenha os dois?" apesar de "mantenha os 2" e "mude". Agora: mostra os horários primeiro,
+//      pergunta só quando ele escolhe a hora, e entende as duas respostas.
+{
+  const futuros = [{ id: 'b202', booking_date: somar(dia1, 1), start_time: '08:30:00', service_name: 'Corte de cabelo', status: 'confirmed', duration_minutes: 40 }]
+  const vagas = { [dia1]: ['12:00', '15:40', '16:30', '16:45'] }
+  const base = { contexto: ctxCliente('Marcelo Teste', { last_services: 'Corte de cabelo' }), futuros, vagas }
+  const dia = { intent: 'availability', reply: 'Vou ver.', updates: { date: dia1, services: ['Corte de cabelo'] } }
+  const r1 = await turno({ ...base, msg: 'teria algum horario na ' + ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(dia1 + 'T12:00:00Z').getUTCDay()] + '?', ai: dia })
+  checar('202a quer saber se tem horário: mostra, sem perguntar do outro', !/Antes de continuar|mude esse/.test(r1.reply) && /\d\d:\d\d|prefere/.test(r1.reply), r1.reply)
+  const r2 = await turno({ ...base, msg: 'fim a tarde', state: r1.state, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('202b "fim a tarde" = a partir das 16h', /16:30/.test(r2.reply) && !/12:00|15:40|Antes de continuar/.test(r2.reply), r2.reply)
+  const r3 = await turno({ ...base, msg: '16:45', state: r2.state, ai: { intent: 'book', reply: 'Vou ver.', updates: { time: '16:45' } } })
+  checar('202c escolheu a hora: agora sim pergunta, sem reservar', /você já tem um agendamento/.test(r3.reply) && !reservou(r3), r3.reply)
+  const r4 = await turno({ ...base, msg: 'mude', state: r3.state, ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('202d "mude" remarca pro horário escolhido', !/você já tem um agendamento|Só pra eu não errar/.test(r4.reply) && /16:45/.test(r4.reply) && !reservou(r4) && !cancelou(r4), r4.reply)
+  const r5 = await turno({ ...base, msg: 'mantenha os 2', state: r3.state, ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('202e "mantenha os 2" reserva o novo e mantém o antigo', !/você já tem um agendamento|Só pra eu não errar/.test(r5.reply) && !cancelou(r5) && /16:45/.test(r5.reply), r5.reply)
+  const r6 = await turno({ ...base, msg: 'não precisa mudar', state: r3.state, ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('202f "não precisa mudar" não remarca', !r6.chamadas.some((x: any) => x.alvo === 'phone_reschedule_booking') && !cancelou(r6), r6.reply)
+  console.log('   202:', [r1, r2, r3, r4, r5, r6].map((r) => r.reply).join('\n        '))
+}
+// 203. v29.428.0 — ideia do Juliano (18/12/2026): "bom dia" solto leva o link da agenda ou seguir por aqui.
+{
+  const ai = { intent: 'other', reply: 'Como posso ajudar?', updates: {} }
+  const r = await turno({ msg: 'Bom dia', ai, contexto: ctxCliente('Ana Teste') })
+  checar('203a saudação solta leva o link e a opção de seguir', /\/agendar\/\?utm_source=whatsapp&utm_medium=saudacao/.test(r.reply) && /por aqui mesmo/.test(r.reply) && /^(Bom dia|Boa tarde|Boa noite), Ana!/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Bom dia, tudo bem?', ai, contexto: ctxCliente('Ana Teste') })
+  checar('203b "tudo bem?" responde e leva o link', /Tudo bem por aqui, e você\?/.test(r2.reply) && /\/agendar\//.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: 'Bom dia', ai, contexto: ctxCliente('Ana Teste'), futuros: [{ id: 'x', booking_date: dia1, start_time: '10:00:00', service_name: 'Corte de cabelo', status: 'confirmed' }] })
+  checar('203c quem já tem horário não recebe o link', !/\/agendar\//.test(r3.reply), r3.reply)
+  const r4 = await turno({ msg: 'Bom dia', ai, contexto: ctxCliente('Ana Teste'), history: [{ role: 'assistant', content: r.reply }] })
+  checar('203d não repete o link em seguida', !/\/agendar\//.test(r4.reply), r4.reply)
+  const r5 = await turno({ msg: 'Oii\nAmigo\nBlz', ai, nomeWhats: 'PedroParca12' })
+  checar('203e apelido com número não vira nome', !/Pedro/i.test(r5.reply), r5.reply)
+  console.log('   203:', r.reply, '\n       ', r5.reply)
+}
+// 204. v29.428.0 — caso Pedro (18/12/2026, 09h22): "Até que dia você vai estar trabalhando?" ouviu a pergunta de período.
+{
+  const r = await turno({ msg: 'Até que dia você vai estar trabalhando?', state: { date: hoje, services: ['Corte de cabelo'] }, ai: { intent: 'availability', reply: 'Consigo te atender hoje sim!', updates: { date: hoje } }, contexto: ctxCliente('Pedro Teste'), vagas: { [hoje]: ['23:00', '23:30'] }, fechados: [dia2] })
+  checar('204 responde até que dia atende, com o dia fechado', /atendendo normalmente/.test(r.reply) && /não abrimos/.test(r.reply) && !/Consigo te atender/.test(r.reply), r.reply)
+  console.log('   204:', r.reply)
+}
+// 205. v29.428.0 — esposa do Magno (17/12/2026, 21h29) e caso Gabriel (17/12/2026, 17h08, botox).
+{
+  const r = await turno({ msg: 'Ola\nClaudia aqui\nSou esposa do Magno qual o horário dele aí amanhã', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha } }, vagas: { [amanha]: ['10:00', '11:00'] } })
+  checar('205a horário de outra pessoa: Juliano confere', r.handoff === true && /Juliano/.test(r.reply) && !/Consigo te atender/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Gostaria de saber se você realiza botox para o cabelo', ai: { intent: 'faq', reply: 'Não trabalhamos com botox.', updates: {} }, contexto: ctxCliente('Gabriel Teste') })
+  checar('205b botox: oferece o relaxamento', /Alisamento/.test(r2.reply) && /R\$ 70/.test(r2.reply), r2.reply)
+}
+// 206. v29.428.0 — caso Azrael (17/12/2026, 14h36): pezinho "agr", com encontro às "15e30".
+{
+  const st = { date: dia1, services: ['Pezinho (acabamento)'], servicos_escolhidos: ['Pezinho (acabamento)'], name: 'Azrael Teste' }
+  const r = await turno({ msg: 'Precisaria pra agr msm', state: { ...st, date: hoje }, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje } }, contexto: ctxCliente('Azrael Teste'), vagas: { [hoje]: ['23:40', '23:50'] } })
+  checar('206a "agr msm" recebe o primeiro horário, sem pergunta de período', /23:40/.test(r.reply) && !/Você prefere/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Antes da 15e30 vcs não tem né ?', state: st, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} }, contexto: ctxCliente('Azrael Teste'), vagas: { [dia1]: ['15:30', '16:15'], [dia2]: ['10:00'] } })
+  checar('206b teto "15e30" lido: não oferece 16:15', !/16:15|15:30\?/.test(r2.reply), r2.reply)
+  console.log('   206:', r.reply, '\n       ', r2.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

@@ -50,7 +50,7 @@ const money=(n:number)=>`R$ ${Number(n).toFixed(2).replace('.',',')}`
 // WhatsApp viram a palavra inteira já na normalização, pra toda leitura do arquivo enxergar igual.
 // v29.424.0 — caso João (17/12/2026, 08h00): "Pra mim teria que ser dps das 18h" não contava como "depois" e virou
 // "Hoje às 18:00 já está ocupado" (ele nunca pediu 18:00). "dps" = depois, como já dizia o prompt.
-const normalize=(s='')=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\bhj\b/g,'hoje').replace(/\bdps\b/g,'depois').replace(/\bamnh?\b/g,'amanha').replace(/\b(nn|naum)\b/g,'nao').replace(/\b(pk|pq|pqe|porq)\b/g,'porque').replace(/\bpe d[oa] (cabelo|nuca)\b|\bpezim\b/g,'pezinho').replace(/\bsom?bran?celha/g,'sobrancelha').replace(/\b(nabalha|navaia|navalia|navalah|navlha|nevalha|navalhia|navaha)\b/g,'navalha') // v29.349.0: "nabalha" = navalha (caso Arthur); v29.334.0: "sombrancelha" = sobrancelha (caso Raul); v29.328.0: "pé do cabelo" = pezinho (caso Manoel); v29.281.0: vocabulário do Juliano (08/10/2026)
+const normalize=(s='')=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\bhj\b/g,'hoje').replace(/\bdps\b/g,'depois').replace(/\bagr\b/g,'agora').replace(/\bmsm\b/g,'mesmo').replace(/\b([01]?\d|2[0-3])e([0-5]\d)\b/g,'$1:$2').replace(/\bamnh?\b/g,'amanha').replace(/\b(nn|naum)\b/g,'nao').replace(/\b(pk|pq|pqe|porq)\b/g,'porque').replace(/\bpe d[oa] (cabelo|nuca)\b|\bpezim\b/g,'pezinho').replace(/\bsom?bran?celha/g,'sobrancelha').replace(/\b(nabalha|navaia|navalia|navalah|navlha|nevalha|navalhia|navaha)\b/g,'navalha') // v29.349.0: "nabalha" = navalha (caso Arthur); v29.334.0: "sombrancelha" = sobrancelha (caso Raul); v29.328.0: "pé do cabelo" = pezinho (caso Manoel); v29.281.0: vocabulário do Juliano (08/10/2026)
 
 // v29.141.0 — REGISTRO ÚNICO DA ÚLTIMA PERGUNTA (pedido do Juliano, 05/09/2026).
 //
@@ -441,7 +441,8 @@ const semHorarioDeCompromisso=(text='')=>String(text).replace(/\b(exame|ultrasso
 // extenso e nada casava. "seis horas", "seis e meia" viram 6:00/6:30 (e a regra de 1-7 = tarde vale igual).
 // "uma hora" fica de fora: "daqui uma hora" é prazo, não horário.
 const HORA_EXTENSO:Record<string,number>={duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12}
-const horaPorExtenso=(text='')=>String(text).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\b(duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: (horas?|hrs?)| e meia)\b/g,(m:string,w:string)=>`${HORA_EXTENSO[w]}:${/meia/.test(m)?'30':'00'}`)
+// v29.428.0 — caso Azrael (17/12/2026): "15e30" é 15:30.
+const horaPorExtenso=(text='')=>String(text).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\b([01]?\d|2[0-3])e([0-5]\d)\b/g,'$1:$2').replace(/\b(duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: (horas?|hrs?)| e meia)\b/g,(m:string,w:string)=>`${HORA_EXTENSO[w]}:${/meia/.test(m)?'30':'00'}`)
 const extractRequestedTime=(text='')=>{
  const t=extractRequestedTimeCru(horaPorExtenso(text))
  const h=Number(t.slice(0,2))
@@ -511,6 +512,8 @@ const detectPeriod=(text:string)=>{
  if(/\bantes\s+(d[oe]\s+)?almoco\b/.test(withoutGreeting))return 'morning'
  if(/\balmoco\b/.test(withoutGreeting))return 'lunch'
  if(/\bmanha\b|pela manha|de manha|\bcedo\b/.test(withoutGreeting))return 'morning'
+ // v29.428.0 — caso Marcelo (18/12/2026): "fim a tarde" ouviu 12:00, 15:40, 16:00…
+ if(/\b(fim|final|finalzinho|fimzinho)\s+(d?[aeo]\s+)?tarde\b/.test(withoutGreeting))return 'late_afternoon'
  if(/\btarde\b|pela tarde|de tarde/.test(withoutGreeting))return 'afternoon'
  if(/\bnoite\b|final do dia|fim do dia|depois das 18|apos as 18/.test(withoutGreeting))return 'evening'
  // v29.379.0 — caso seu Zé (25/11/2026, 10h44): "Posso ir agora??" ouviu "Você prefere ainda de manhã ou à tarde?".
@@ -526,15 +529,16 @@ const slotsForPeriod=(slots:string[],period:string)=>slots.filter(slot=>{
  if(period==='lunch')return hour>=11&&hour<14
  if(period==='morning')return hour<12
  if(period==='afternoon')return hour>=12&&hour<18
+ if(period==='late_afternoon')return hour>=16&&hour<19
  if(period==='evening')return hour>=18
  if(period==='not_morning')return hour>=12
  if(period==='not_afternoon')return hour<12||hour>=18
  if(period==='not_evening')return hour<18
  return true
 })
-const periodLabel=(period:string)=>period==='lunch'?'horário do almoço':period==='morning'?'manhã':period==='afternoon'?'tarde':period==='not_morning'?'tarde ou fim do dia':period==='not_afternoon'?'manhã ou fim do dia':period==='not_evening'?'manhã ou tarde':'final do dia'
+const periodLabel=(period:string)=>period==='late_afternoon'?'fim da tarde':period==='lunch'?'horário do almoço':period==='morning'?'manhã':period==='afternoon'?'tarde':period==='not_morning'?'tarde ou fim do dia':period==='not_afternoon'?'manhã ou fim do dia':period==='not_evening'?'manhã ou tarde':'final do dia'
 // v29.224.0: "no período da final do dia" (conversa do Tiago, 23/09) — o fim do dia não é "período da".
-const noPeriodo=(period:string)=>period==='lunch'?'no horário do almoço':period==='evening'?'no final do dia':`no período da ${periodLabel(period)}`
+const noPeriodo=(period:string)=>period==='lunch'?'no horário do almoço':period==='evening'?'no final do dia':period==='late_afternoon'?'no fim da tarde':`no período da ${periodLabel(period)}`
 // v29.279.0 (pedido do Juliano, 07/10/2026): à tarde a JuIA perguntava "manhã, tarde ou final do dia?" para
 // HOJE — a manhã já tinha passado. A pergunta só cita o período que ainda tem horário livre; hoje, o que está
 // correndo vira "agora à tarde"/"ainda de manhã". Sobrou um período só: não pergunta (null), lista direto.
@@ -546,7 +550,7 @@ function perguntaDoPeriodo(slots:string[],ehHoje:boolean){
  const texto=`Você prefere ${falas.length>2?`${falas.slice(0,-1).join(', ')} ou ${falas[falas.length-1]}`:falas.join(' ou ')}?`
  return {texto,actions:comVaga.map(([,,,rotulo])=>({label:rotulo,message:`Prefiro ${rotulo.toLowerCase()}`}))}
 }
-const periodoFalado=(p:string)=>p==='lunch'?'na hora do almoço':p==='morning'?'de manhã':p==='afternoon'?'à tarde':p==='evening'?'no fim do dia':p==='not_morning'?'depois do meio-dia':p==='not_afternoon'?'de manhã ou no fim do dia':p==='not_evening'?'até as 18h':''
+const periodoFalado=(p:string)=>p==='late_afternoon'?'no fim da tarde':p==='lunch'?'na hora do almoço':p==='morning'?'de manhã':p==='afternoon'?'à tarde':p==='evening'?'no fim do dia':p==='not_morning'?'depois do meio-dia':p==='not_afternoon'?'de manhã ou no fim do dia':p==='not_evening'?'até as 18h':''
 // v29.12.0 — caso real 11/08/2026: cliente respondeu "Indiferente" e depois "QQ horário"
 // para a pergunta "manhã, tarde ou final do dia?" e a JuIA repetiu a MESMA pergunta, porque
 // nenhuma dessas respostas casa com um período. "Sem preferência" é uma resposta legítima:
@@ -1978,6 +1982,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
   }
+  // v29.428.0 — caso da esposa do Magno (17/12/2026, 21h29): "Sou esposa do Magno qual o horário dele aí amanhã" ouviu
+  // "Consigo te atender amanhã sim!". Horário de outra pessoa não se oferece nem se conta: o Juliano confere.
+  else if(/\b(qual|que|quais)\b[^.!?]{0,15}\b(horario|horas?)\b[^.!?]{0,25}\b(dele|dela|d[oe] meu (marido|filho|pai|irmao|namorado|esposo)|da minha (esposa|filha|mae))\b/.test(q)&&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
+   pediuHumano=true
+   reply='Vou pedir para o Juliano conferir esse horário. Já avisei ele, e ele te responde por aqui.'
+   replyHumanoFixo=reply
+   intent='handoff';handoff=true;actions=[]
+   for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
+  }
   // v29.404.0 — caso Pedro (09/12/2026, 15h34): "Teria horário para mim e mais 3 amigos pra fazer luzes" virou UMA
   // reserva de Luzes (100 min) no sábado; "Nesse horário vc consegue fazer os 4", "E meus amigos?" e "vamos fazer corte
   // também" foram ignorados até o "me embolei". Quatro luzes são quase 7 h de cadeira: grupo de 3 ou mais pessoas, ou
@@ -2024,6 +2037,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    replyHumanoFixo=reply
    intent='handoff';handoff=true;actions=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in state)delete state[f];if(f in next)delete next[f]}
+  }else if(svcAlisa&&/\bbotox\b/.test(qq)&&!perguntaTecnica&&!/\b(cancel|remarc)/.test(qq)){
+   // v29.428.0 — caso Gabriel (17/12/2026, 17h08): botox capilar ouviu só a Hidratação; o Juliano completou na mão com o relaxamento.
+   quimicaTratada=true
+   reply=`Botox capilar a gente não faz. Para reduzir volume e alinhar os fios, temos o ${svcAlisa.name}, ${money(svcAlisa.price)}, aproximadamente ${svcAlisa.duration} minutos. O resultado depende de como o seu cabelo reage ao produto, e o Juliano avalia na hora. Quer que eu veja um horário pra você?`
+   intent='other';handoff=false;actions=[]
+   next.services=[svcAlisa.name];next.usual_assumed=false;chosen=[svcAlisa]
   }else if(svcAlisa&&perguntaExiste&&!perguntaTecnica){
    quimicaTratada=true
    reply=`Fazemos sim: ${svcAlisa.name}, ${money(svcAlisa.price)}, aproximadamente ${svcAlisa.duration} minutos. Reduz o volume e o frizz e deixa o cabelo mais liso e fácil de arrumar. O resultado depende de como o seu cabelo reage ao produto, e o Juliano avalia na hora. Quer que eu veja um horário pra você?`
@@ -3095,15 +3114,20 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  let conflictHandled=false
  if(next.pending_conflict_choice&&next.pending_cancel_booking_id){
   const t=normalizedQuestion.trim()
-  if(/^1\b/.test(t)||rescheduleAsk||/\b(mudar|muda|esse mesmo|e esse|é esse|reagend)/.test(t)){
+  // v29.428.0 — caso Marcelo (18/12/2026, 08h33): "mantenha os 2" e "mude" não eram lidos (só "manter"/"os dois" e
+  // "mudar"/"muda") e a mesma pergunta saiu três vezes. "Não precisa mudar" é manter.
+  const naoMuda=/\bnao\b[^.!?]{0,20}\b(mud\w*|troc\w*|alter\w*)\b/.test(t)
+  const querManter=/^2\b/.test(t)||keepBothRequest||naoMuda||/\b(e outro|outro horario|novo horario|mant(er|em|enha|enho|ém)|os dois|os 2|as duas|ambos)\b/.test(t)
+  const querMudar=/^1\b/.test(t)||/\b(mud(ar|a|e|o|ou)|troc(ar|a|o)|troque|alter(ar|a|e|o)|pass(ar|a|e) (pra|para|pro)|transfer\w*|transfir\w*|esse mesmo|e esse|reagend\w*)\b/.test(t)
+  if(!naoMuda&&!/^2\b/.test(t)&&(rescheduleAsk||querMudar)){
    next.pending_reschedule_booking_id=next.pending_cancel_booking_id
-   next.pending_cancel_booking_id=null;next.pending_conflict_choice=null
+   next.pending_cancel_booking_id=null;next.pending_conflict_choice=null;next.conflito_adiado=null
    intent='reschedule'
   // v29.426.0 — caso Juliano Prando (17/12/2026): "Quero marcar hoje tambem" + "17-12" é manter os dois; sem isto a
   // pergunta saía repetida igualzinha e o anti-papagaio do webhook calava (2 min de vácuo).
-  }else if(/^2\b/.test(t)||keepBothRequest||/\b(e outro|outro horario|novo horario|manter|os dois|ambos)\b/.test(t)||(/\b(tambem|tb|tbm|mais um|outro corte|outra vez)\b/.test(t)&&!(cancelAsk&&!cancelNegated))){
+  }else if(querManter||(/\b(tambem|tb|tbm|mais um|outro corte|outra vez)\b/.test(t)&&!(cancelAsk&&!cancelNegated))){
    next.keep_both_bookings=true
-   next.pending_cancel_booking_id=null;next.pending_conflict_choice=null
+   next.pending_cancel_booking_id=null;next.pending_conflict_choice=null;next.conflito_adiado=null
    intent='book'
   }else if(/^3\b/.test(t)||(cancelAsk&&!cancelNegated)){
    next.pending_conflict_choice=null
@@ -5663,10 +5687,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // agora — sem essa checagem, ele podia acabar com dois horários marcados sem querer
   // (ou receber "esse horário ficou indisponível" tentando remarcar o próprio horário).
   const conflicting=upcomingBookings.find((b:any)=>b.booking_date!==next.date)
+  // v29.428.0 — caso Marcelo: quem só quer SABER se tem horário vê os horários; a pergunta "mudo ou mantenho os dois?"
+  // fica para quando ele escolher a hora (conflito_adiado, cobrado aqui com next.time ou no bloco de reserva).
+  const soQuerVer=Boolean(conflicting)&&!next.time&&!next.keep_both_bookings
+  if(soQuerVer){next.conflito_adiado=true;next.pending_cancel_booking_id=null;next.pending_conflict_choice=null}
   // v29.212.0 (caso Moisés, 18/09): a pergunta "quer que eu cancele o outro?" só faz sentido quando a
   // mensagem ATUAL é um pedido de agenda — não quando a data velha da conversa ficou no estado.
   const mensagemFalaDeAgenda=/\b(marc|agend|reserv|encaix|horari|vaga|hoje|amanha|semana|segunda|terca|quarta|quinta|sexta|sabado|domingo|manha|tarde|noite|cort|barb|sobrancelha|quero|pode|serve|isso|sim)|\d{1,2}\s*(:|h)\s*\d{0,2}/.test(normalizedQuestion)
-  if(conflicting&&!next.keep_both_bookings&&mensagemFalaDeAgenda){
+  if(conflicting&&!soQuerVer&&!next.keep_both_bookings&&mensagemFalaDeAgenda){
    next.pending_cancel_booking_id=conflicting.id
    next.pending_conflict_choice=true
    reply=`Antes de continuar: você já tem um agendamento confirmado para ${formatDateBR(conflicting.booking_date)} às ${String(conflicting.start_time).slice(0,5)} (${conflicting.service_name}). Quer que eu cancele esse já que vai escolher outro dia, quer que eu mude esse agendamento pro novo horário, ou prefere manter os dois?`
@@ -6289,7 +6317,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   }
  }
  if(intent==='book'){
-  const conflicting=upcomingBookings.find((b:any)=>b.booking_date===next.date)
+  // v29.428.0 — a pergunta adiada: viu os horários, escolheu um, e já tem outro dia marcado.
+  const outroDia=next.conflito_adiado&&next.time&&!next.keep_both_bookings?upcomingBookings.find((b:any)=>b.booking_date!==next.date):null
+  const conflicting=outroDia||upcomingBookings.find((b:any)=>b.booking_date===next.date)
   // v29.43.5 (caso Sillas, 15/08): "So o corte mesmo" + "4" chegaram separados; a primeira
   // mensagem criou o agendamento e a segunda, processada em seguida, achou "conflito" com o
   // agendamento que a propria conversa tinha acabado de criar e perguntou "e esse mesmo, e
@@ -7057,14 +7087,28 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   reply='Recebi o link, obrigado. Se quiser agendar ou tirar alguma dúvida sobre a barbearia, é só me dizer.'
   actions=[]
  }
+ // v29.428.0 — caso Pedro (18/12/2026, 09h22): "Até que dia você vai estar trabalhando?" ouviu de novo "de manhã, à tarde
+ // ou no final do dia?". Resposta com os dias fechados e os de horário especial que já estão na agenda (21 dias).
+ if(!pediuHumano&&/\bate (que|qual) dia\b[^.!?]{0,40}\b(trabalh\w*|atend\w*|abert\w*|abre\w*|funciona\w*)|\bate quando\b[^.!?]{0,30}\b(trabalh\w*|atend\w*|abert\w*|abre\w*|funciona\w*)/.test(normalizedQuestion)&&!['cancel','reschedule','book'].includes(intent)){
+  const juntar=(xs:string[])=>xs.length<2?(xs[0]||''):`${xs.slice(0,-1).join(', ')} e ${xs[xs.length-1]}`
+  const fechados=(closuresData||[]).map((c:any)=>String(c.block_date)).filter((d:string)=>!naoAbrePelaSemana(d)&&!DIAS_EXTRAS.has(d)).map(emDia)
+  const especiais=diasExtrasPrompt.map((x:any)=>`${x.dia} atendemos a partir das ${x.abre}, com término até ${x.ultimo_termina_ate}`)
+  reply=`Estamos atendendo normalmente, de terça a sábado.${fechados.length?` Só não abrimos ${juntar(fechados)}.`:''}${especiais.length?` ${juntar(especiais).replace(/^./,(c:string)=>c.toUpperCase())}.`:''} Qual dia fica melhor pra você?`
+  intent='other';handoff=false;actions=[];next.date=null;next.time=null;next.period=null
+ }
  const avisouFalta=/\bdespertador\b|perdi a hora|nao consegui (ir|chegar|vir)|nao deu (pra|para) (ir|vir)|nao pude (ir|vir)|acabei nao (indo|vindo)|tive um imprevisto|\bimprevisto\b|me atrasei|dormi demais|\besqueci\b|passei mal|fiquei doente/.test(normalizedQuestion)
  const pediuDesculpa=/desculp\w*|\bperdao\b|foi mal|mil perdoes/.test(normalizedQuestion)
+ // v29.428.0 — ideia do Juliano (18/12/2026): o "bom dia" solto já leva os dois caminhos, o link da agenda ou seguir por
+ // aqui. Só no WhatsApp, só para quem não tem horário marcado, e nunca se a nossa última fala já trouxe o link.
+ const convitePeloLink=verifiedPhone&&!upcomingBookings.length&&!bookingsEmAndamento.length&&!/\/agendar\//.test(ultimaFalaJuIA)
+  ?'Se quiser agendar, é só escolher o horário por este link:\nhttps://www.barbeariadoju.com.br/agendar/?utm_source=whatsapp&utm_medium=saudacao\n\nSe preferir, seguimos por aqui mesmo: me diz como posso te ajudar.'
+  :''
  if(faltaAcolhida||pontaRespondida||esperaJaConfirmada){} // v29.394.0: espera confirmada (Vinicius) não ganha "Obrigado por avisar"; resposta sobre a falta já é fixa (v29.341.0): nem "Imagina" nem saudação por cima
  else if((avisouFalta||pediuDesculpa)&&!fechouSolidario&&!noticiaTriste&&!/imagina|acontece|sem problema/i.test(reply)){
   const abertura=avisouFalta?'Imagina, acontece. Obrigado por avisar.':'Imagina, sem problema.'
   reply=`${perguntouComoEstou?'Tudo bem por aqui! ':''}${abertura} ${reply.replace(/^(?:tudo (?:bem|[óo]timo|certo|joia)[^.!?]*[.!?]\s*)?(?:(?:sem problema|imagina|n[ãa]o tem problema|fique tranquil[oa])[^.!?]*[.!?]\s*)?/i,'')}`.trim()
  }else if(respondeuComoEsta&&semPedidoEmAberto)reply='Que bom! Me diz o que você precisa que eu já vejo pra você.'
- else if(perguntouComoEstou&&semPedidoEmAberto)reply='Tudo bem por aqui, e você? Como posso te ajudar hoje?'
+ else if(perguntouComoEstou&&semPedidoEmAberto)reply=`Tudo bem por aqui, e você? ${convitePeloLink||'Como posso te ajudar hoje?'}`
  else if(perguntouComoEstou&&!/e voc[eê]\?|e vc\?|contigo\?/i.test(reply))reply=`Tudo bem por aqui, e você? ${reply.replace(/^tudo (?:bem|[óo]timo|certo|joia)[^.!?]*[.!?]\s*/i,'')}`.trim()
  else if(saudacaoIsolada&&semPedidoEmAberto){
   // v29.190.0 — caso Juliano Prando (15/09, 08h20, "Bom Dia Ju" dez minutos antes do horário dele):
@@ -7072,7 +7116,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const hojeB=(Array.isArray(upcomingBookings)?upcomingBookings:[]).find((b:any)=>b&&b.booking_date===today()&&['pending','confirmed'].includes(String(b.status||'')))
   reply=hojeB
    ?`Espero que esteja tudo bem com você! Seu horário de hoje às ${String(hojeB.start_time||'').slice(0,5)} (${hojeB.service_name}) está guardado — te espero. Se precisar de algo antes, é só me dizer.`
-   :'Espero que esteja tudo bem com você! Como posso te ajudar hoje?'
+   :`Espero que esteja tudo bem com você! ${convitePeloLink||'Como posso te ajudar hoje?'}`
  }
  // v29.319.0 — caso Thiago (29/10/2026, 11h09): depois de marcar, mandou "Muito obrigado, viu irmão? Deus abençoe aí,
  // forte abraço, um bom serviço e até sábado." Pedido do Juliano: "os clientes foram super carinhosos e a JuIA foi
