@@ -195,6 +195,11 @@ export const afirmaReserva = (q: string): 'hoje' | 'amanha' | 'qualquer' | null 
   const hora = /\b\d{1,2}\s*(:|h)\s*\d{0,2}\b|\b(as|das)\s+\d{1,2}\b/.test(t)
   const marquei = /\b(marquei|agendei|reservei)\b/.test(t)
   const dia = /\bhoje\b/.test(t) ? 'hoje' : /\bamanha\b/.test(t) ? 'amanha' : 'qualquer'
+  // v29.434.0 — caso Emerson (22/12/2026, 09h53-09h56), marcado para terça 29/12: "O meu pra pra terça feira que vem" e
+  // "Já marquei" ouviram duas listas de horários de HOJE. "Já marquei/agendei" e "o meu é pra <dia>" afirmam a reserva.
+  if (/\b(ja|eu ja)\s+(marquei|agendei|reservei|fiz (o |a )?(agendamento|reserva))\b/.test(t)) return dia
+  // "Queria já deixar marcado o meu para o dia 12" (caso Matheus, 166) é pedido, não afirmação.
+  if (!/\b(marcad[oa]|marcar|agendar|deixar|reservar|quero|queria|gostaria)\b/.test(t) && /\bo meu\s+(e\s+|eh\s+|ta\s+|esta\s+|ficou\s+)?(pra|para)\s+(pra\s+|para\s+)?(a\s+|o\s+)?(proxima\s+|proximo\s+)?(segunda|terca|quarta|quinta|sexta|sabado|semana|dia\s+\d)/.test(t)) return dia
   if (confirmar && (tenho || meu || marquei)) return dia
   if (hora && (marquei || (tenho && dia !== 'qualquer'))) return dia
   return null

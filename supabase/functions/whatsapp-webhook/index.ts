@@ -640,6 +640,22 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    // v29.434.0 — conversa Juliano ↔ Dwight (19/12/2026, 10h50): o comprovante que o Juliano mandou pelo celular dele
+    // recebeu "Recebi seu comprovante de R$ 414,42. Vou passar pro Juliano conferir" — a trava da equipe (v29.399.0) só
+    // vinha DEPOIS do bloco de comprovante e de foto. Telefone de professionals é guardado e fica sem resposta aqui, antes
+    // de qualquer leitura de imagem.
+    if (!fromMe) {
+      const k8eq = String(phone).replace(/\D/g, '').slice(-8)
+      if (k8eq.length === 8) {
+        const { data: equipeCedo } = await admin.from('professionals').select('id').like('phone', `%${k8eq}`).limit(1)
+        if (equipeCedo && equipeCedo.length) {
+          await admin.from('whatsapp_messages').insert({ phone, direction: 'in', body: text || '[mídia ou mensagem sem texto]', sent_by: 'bot', evolution_message_id: messageId || null }).then(() => {}, () => {})
+          console.log('[whatsapp-webhook] telefone da equipe (antes do comprovante): guardado sem resposta', phone)
+          return json({ ok: true, muted: true, equipe: true })
+        }
+      }
+    }
+
     // v29.47.0 — caso Frei Bartolomeu (19/08/2026, 13:12): pediu a chave, pagou e mandou o
     // COMPROVANTE em PDF — e a JuIA ficou muda (PDF caía em "mídia sem texto"). Fluxo agora:
     // comprovante (PDF/imagem) ou "já paguei" de um número com agendamento futuro →

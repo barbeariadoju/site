@@ -1,3 +1,33 @@
+## 29.434.0 — Marketing nunca vai para a equipe; Frei, Emerson e Renato (19-22/12)
+
+Três achados menores da revisão de 22/12 e os erros das conversas de hoje até as 10h, que o Juliano pediu para corrigir.
+
+- **Convite de retorno no celular do Juliano** (21/12, 10h01: "já faz quase duas semanas do seu corte"). Ele tinha
+  cortado com o Dwight e entrou na fila como cliente. Nova trava `_shared/sem-equipe.ts`, no molde do `sem-contato.ts`:
+  embrulha o fetch e barra `/message/send*` para telefone cadastrado em `professionals`. Ligada só nas 9 functions de
+  marketing (convite de retorno, reativação, aniversário, pesquisa de satisfação e recuperação, campanha de leads,
+  acompanhamento de lead, benefícios, fila de envios). **Não** entra no `aviso-parceiro` nem no `partner-access`, que
+  precisam falar com o Dwight — por isso é arquivo separado, e não uma linha a mais no `sem-contato`.
+- **"Recebi seu comprovante" na conversa Juliano ↔ Dwight** (19/12). A trava da equipe do webhook (v29.399.0) vinha
+  depois do bloco de comprovante e foto; ganhou uma cópia antes dele. A mensagem fica guardada, sem resposta.
+- **Frei** (22/12, 10h01): marcado às 19h30 com o Dwight, perguntou "não o conheço, vc estará qual horário?" e ouviu
+  "estes são os horários disponíveis: 14:40, 14:45", como se não tivesse reserva; escolher um abriria uma segunda. O
+  Juliano respondeu à mão. Agora "não o conheço" e "vc estará até que horas" contam como pedido do Juliano, e quem já
+  tem reserva do Dwight no dia ouve a própria reserva e a proposta de MOVER para o primeiro horário do Juliano que
+  comporta o atendimento (sim ou não; "não" mantém). Mudança só de horário não passa pela troca de serviço.
+- **Emerson** (22/12, 09h53-09h56), marcado para terça 29/12: "O meu pra pra terça feira que vem" e "Já marquei"
+  ouviram duas listas de horários de hoje. "Já marquei/agendei" e "o meu é pra <dia>" agora afirmam a reserva e ela é
+  confirmada. "Queria deixar marcado o meu para o dia 12" segue sendo pedido (cenário 166 pegou a primeira versão).
+- **Renato** (20/12, 06h23-06h26): "agendei pra um às 16 e gostaria de agendar para o outro em seguida" (segundo filho)
+  e "pode ser na sequência" ouviram três vezes "prefere à tarde ou no final do dia?"; o Juliano incluiu o segundo corte
+  à mão. Segunda pessoa logo em seguida à reserva = incluir o segundo corte NA reserva (Corte de cabelo infantil, a
+  única soma de dois cortes que a regra das famílias aceita), com sim ou não; no "sim" o banco confere se o tempo cabe.
+  Se a reserva já tem corte infantil ou não é criança, vai para o Juliano.
+- Decidido contra: oferecer ao Frei os dois horários do Juliano numa lista. Com reserva de pé, escolher um horário da
+  lista caía no fluxo de reserva nova; um horário só, com sim ou não, é o caminho que já move a reserva sem risco.
+- Simulador: cenários 212 (Frei), 213 (Emerson) e 214 (Renato); 516 ok, 3 falhas antigas (144, "tem segunda?").
+  `npm test`: 104 ok e 1 falha instável em `routes.spec.js:19`, que passou ao rodar de novo (nenhum arquivo do site mudou).
+
 ## 29.433.0 — "O espaço livre cabe um serviço só" e cancelamento direto (casos Carlos, Vitor e Jesse, 21-22/12)
 
 Revisão da JuIA de sexta 18/12 9h25 a terça 22/12 9h40 (42 conversas), com os dois casos que o Juliano apontou.

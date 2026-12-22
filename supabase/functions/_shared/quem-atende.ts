@@ -34,6 +34,10 @@ export const julianoAtende = (iso: string, hhmm: string) => {
 export const pedeJuliano = (q: string) => {
   const t = String(q || '')
   if (/\bfalar\s+com\b/.test(t)) return false // pedido de conversa com ele é handoff, não preferência de barbeiro
+  // v29.434.0 — caso Frei (22/12/2026, 10h01), marcado às 19h30 com o Dwight: "Olá Ju, não o conheço, vc estará qual
+  // horário?" é pedido de horário com o Juliano, sem a palavra "com".
+  if (/\bnao\s+(o\s+)?conheco(\s+(ele|o dwight|esse barbeiro))?\b/.test(t)) return true
+  if (/\b(voce|vc)\s+(vai\s+)?(estar|estara|esta|fica|ficara|atende|atendera)\s+(ate\s+)?(qual|que)\s+(horario|hora|horas)\b|\b(qual|que)\s+(horario|hora|horas)\s+(voce|vc)\s+(vai\s+)?(estar|estara|esta|fica|ficara|atende|atendera)\b/.test(t)) return true
   return /\b(com|pelo|c)\s+(o\s+)?(proprio\s+)?(ju|juliano)\b/.test(t) || /\bprefiro\s+(o\s+)?(ju|juliano)\b/.test(t)
 }
 

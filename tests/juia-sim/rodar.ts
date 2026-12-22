@@ -2780,5 +2780,49 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   console.log('   211:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
   void lista
 }
+// 212. v29.434.0 — caso Frei (22/12/2026, 10h01): marcado às 19h30 com o Dwight, "Não o conheço, vc estará qual
+// horário?" ouviu uma lista de horários livres como se não tivesse reserva. Lembra a reserva e oferece MOVER.
+{
+  const D = '2027-01-06' // quarta: até 16h30 é o Juliano
+  const fut = [{ id: 'bf', booking_date: D, start_time: '19:30:00', duration_minutes: 50, service_name: 'Corte de cabelo + Sobrancelha Masculina', service_price: 70, status: 'confirmed' }]
+  const base = { contexto: ctxCliente('Frei Teste'), futuros: fut, vagas: { [D]: ['14:40', '14:45', '19:30'] } }
+  const r = await turno({ msg: 'Olá Ju \nNão o conheço , vc estará qual horário ?', ai: { intent: 'availability', reply: 'Vou ver.', updates: {} }, ...base })
+  checar('212a lembra a reserva com o Dwight e oferece mover para o horário do Juliano', /19:30/.test(r.reply) && /Dwight/.test(r.reply) && /14:40/.test(r.reply) && /sim ou não/i.test(r.reply) && r.state?.pending_swap_move?.time === '14:40', r.reply)
+  const r2 = await turno({ msg: 'Sim', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, ...base })
+  const mov = r2.chamadas.find((x: any) => x.alvo === 'phone_reschedule_booking')?.args
+  checar('212b "Sim" move a reserva para 14:40 sem trocar o serviço', mov?.p_new_start_time === '14:40' && !r2.chamadas.some((x: any) => x.alvo === 'phone_change_booking_service') && /14:40/.test(r2.reply) && /Juliano/.test(r2.reply), mov || r2.reply)
+  const r3 = await turno({ msg: 'Não', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, ...base })
+  checar('212c "Não" mantém como estava', !r3.chamadas.some((x: any) => x.alvo === 'phone_reschedule_booking') && /19:30/.test(r3.reply), r3.reply)
+  console.log('   212:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+}
+// 213. v29.434.0 — caso Emerson (22/12/2026, 09h53-09h56), marcado para terça 29/12: "O meu pra pra terça feira que
+// vem" e "Já marquei" ouviram listas de horários de hoje.
+{
+  const fut = [{ id: 'be', booking_date: '2027-01-05', start_time: '15:00:00', duration_minutes: 40, service_name: 'Corte de cabelo', status: 'confirmed' }]
+  const ai = { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje } }
+  const r = await turno({ msg: 'Já marquei', ai, contexto: ctxCliente('Emerson Teste'), futuros: fut, vagas: { [hoje]: ['12:05', '12:15'] } })
+  checar('213a "Já marquei" confirma a reserva, sem lista de hoje', /está marcado/.test(r.reply) && /15:00/.test(r.reply) && !/12:05/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'O meu pra pra terça feira que vem', ai, contexto: ctxCliente('Emerson Teste'), futuros: fut, vagas: { [hoje]: ['12:05', '12:15'] } })
+  checar('213b "o meu é pra terça que vem" confirma a reserva', /está marcado/.test(r2.reply) && /15:00/.test(r2.reply) && !/12:05/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: 'Quero marcar um corte pra hoje', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje, services: ['Corte de cabelo'] } }, contexto: ctxCliente('Emerson Teste'), futuros: fut, vagas: { [hoje]: ['12:05', '12:15'] } })
+  checar('213c pedido de horário novo continua com a lista', /12:05/.test(r3.reply), r3.reply)
+  console.log('   213:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+}
+// 214. v29.434.0 — caso Renato (20/12/2026, 06h23-06h26): "agendei pra um às 16 e gostaria de agendar para o outro em
+// seguida" (segundo filho) ouviu três vezes "prefere à tarde ou no final do dia?". Inclui o segundo corte na reserva.
+{
+  const D = '2027-01-06'
+  const fut = [{ id: 'br', booking_date: D, start_time: '16:30:00', duration_minutes: 40, service_name: 'Corte de cabelo', service_price: 50, status: 'confirmed' }]
+  const ai = { intent: 'availability', reply: 'Vou ver.', updates: { date: D, services: ['Corte de cabelo infantil'] } }
+  const base = { contexto: ctxCliente('Renato Teste'), futuros: fut, vagas: { [D]: ['14:00', '17:15'] } }
+  const r = await turno({ msg: 'Não consigo add\nO correr para meu segundo filho\nAgendei pra um às 16 e gostaria de agendar para o outro em seguida', ai, ...base })
+  checar('214a propõe incluir o segundo corte logo em seguida, na mesma reserva', /Corte de cabelo \+ Corte de cabelo infantil/.test(r.reply) && /sim ou não/i.test(r.reply) && !/à tarde ou no final/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Pode ser na sequência, por gentileza', history: [{ role: 'user', content: 'O correr para meu segundo filho' }, { role: 'assistant', content: 'Você prefere à tarde ou no final do dia?' }], ai, ...base })
+  checar('214b "pode ser na sequência" com o segundo filho dito antes: mesma proposta', /Corte de cabelo \+ Corte de cabelo infantil/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: 'Sim', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, ...base })
+  const tr = r3.chamadas.find((x: any) => x.alvo === 'phone_change_booking_service')?.args
+  checar('214c "Sim" grava os dois cortes na reserva', /Corte de cabelo \+ Corte de cabelo infantil/.test(String(tr?.p_service_name || '')), tr || r3.reply)
+  console.log('   214:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

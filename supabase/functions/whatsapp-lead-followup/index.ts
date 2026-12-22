@@ -1,4 +1,5 @@
 import '../_shared/sem-contato.ts' // v29.317.0: nunca contatar (no_contact_at)
+import '../_shared/sem-equipe.ts' // v29.434.0: marketing nunca vai para a equipe (professionals)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { semEmoji } from '../_shared/sem-emoji.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'

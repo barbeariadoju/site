@@ -1,4 +1,5 @@
 import '../_shared/sem-contato.ts' // v29.317.0: nunca contatar (no_contact_at)
+import '../_shared/sem-equipe.ts' // v29.434.0: marketing nunca vai para a equipe (professionals)
 // v29.16.0 — Convite de retorno pós-atendimento (ideia do Juliano, 12/08/2026).
 // v29.154.0 — Convite NO TEMPO DO CLIENTE (08/09/2026). Antes saía no dia seguinte ao corte,
 // junto com a pesquisa e o pedido de avaliação, pedindo pra reservar "o próximo horário" a quem

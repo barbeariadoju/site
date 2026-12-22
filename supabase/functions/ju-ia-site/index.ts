@@ -4162,13 +4162,17 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   }else if(simpleYes&&!simpleNo){
    const {data:movRows,error:movErr}=await supabase.rpc('phone_reschedule_booking',{p_phone:verifiedPhone,p_booking_id:mv.booking_id,p_new_booking_date:mv.date,p_new_start_time:mv.time,p_extend_close_minutes:0})
    const movido=Array.isArray(movRows)?movRows[0]:movRows
-   const {data:trocRows,error:trocErr}=movErr||!movido?{data:null,error:movErr||'sem remarcação'}:await supabase.rpc('phone_change_booking_service',{p_phone:verifiedPhone,p_booking_id:mv.booking_id,p_service_name:mv.service,p_service_price:mv.price,p_duration_minutes:mv.duration})
+   // v29.434.0: mudança só de horário (caso Frei, mesmo serviço) não passa pela troca de serviço.
+   const mesmoServico=String(mv.service||'')===String(mv.old_service||'')
+   const {data:trocRows,error:trocErr}=movErr||!movido?{data:null,error:movErr||'sem remarcação'}:mesmoServico?{data:[{ok:true}],error:null}:await supabase.rpc('phone_change_booking_service',{p_phone:verifiedPhone,p_booking_id:mv.booking_id,p_service_name:mv.service,p_service_price:mv.price,p_duration_minutes:mv.duration})
    const trocado=Array.isArray(trocRows)?trocRows[0]:trocRows
    if(movErr||!movido||trocErr||!trocado){
     reply=`Não consegui fazer a mudança agora. Seu horário continua ${movido?`às ${mv.time}`:`às ${mv.old_time}`}${trocado?'':` com ${mv.old_service}`}, e já chamei o Juliano para ajustar.`
     handoff=true
    }else{
-    reply=`Prontinho! Seu horário ${emDia(mv.date)} passou para ${mv.time}, com ${mv.service} (${money(mv.price)}).`
+    reply=mesmoServico
+     ?`Prontinho! Seu horário ${emDia(mv.date)} passou para ${mv.time} (${mv.service}), com ${julianoAtende(mv.date,mv.time)?'o Juliano':'o Dwight'}.`
+     :`Prontinho! Seu horário ${emDia(mv.date)} passou para ${mv.time}, com ${mv.service} (${money(mv.price)}).`
     handoff=false
     const pushSecretM=Deno.env.get('PUSH_WEBHOOK_SECRET'),supabaseUrlM=Deno.env.get('SUPABASE_URL')
     if(pushSecretM&&supabaseUrlM)await fetch(`${supabaseUrlM}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':pushSecretM},body:JSON.stringify({custom:{title:'🔧 Horário e serviço trocados pela JuIA',body:`${customerFirstName||''}\n${formatDateBR(mv.date)}: ${mv.old_time} → ${mv.time}\nDe ${mv.old_service} para ${mv.service}`,url:'/admin-agenda.html?app=1',tag:`booking-swap-move-${mv.booking_id}`}})}).catch(()=>{})
@@ -7646,7 +7650,20 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
        const {data:sl}=await supabase.rpc('get_available_slots',{p_date:diaQA,p_duration_minutes:durQA})
        julSlots=(Array.isArray(sl)?sl:[]).map((r:any)=>String(r.slot_time).slice(0,5)).filter((t:string)=>julianoAtende(diaQA,t))
       }catch(eQA){console.error('[ju-ia-site] slots do Juliano',eQA)}
-      if(julSlots.length){
+      // v29.434.0 — caso Frei (22/12/2026, 10h01): marcado às 19h30 com o Dwight, perguntou o horário do Juliano e ouviu
+      // "estes são os horários disponíveis: 14:40, 14:45", como se não tivesse reserva — escolher um teria aberto uma
+      // segunda. Com reserva do Dwight nesse dia, a resposta lembra a reserva e oferece MOVER para o horário do Juliano
+      // (pending_swap_move, sim ou não); "não" deixa como está.
+      const reservaDwightQA=reservaQA&&String(reservaQA.booking_date).slice(0,10)===diaQA&&!julianoAtende(diaQA,String(reservaQA.start_time).slice(0,5))?reservaQA:null
+      if(julSlots.length&&reservaDwightQA){
+       const nomeQA=firstName(contextFullName)
+       const horaR=String(reservaDwightQA.start_time).slice(0,5)
+       const svcR=String(reservaDwightQA.service_name||'')
+       const novo=julSlots[0]
+       reply=`${nomeQA?`${nomeQA}, s`:'S'}eu horário ${emDia(diaQA)} às ${horaR} (${svcR}) está com o Dwight, barbeiro parceiro da casa; o Juliano atende até as 16h30. Com ele, ${emDia(diaQA)}, o horário que comporta o seu atendimento é às ${novo}. Quer passar seu horário para as ${novo}, com o Juliano? Responda sim ou não; se preferir, mantém às ${horaR} com o Dwight.`
+       next.pending_swap_move={booking_id:reservaDwightQA.id,date:diaQA,time:novo,old_time:horaR,old_service:svcR,service:svcR,price:Number(reservaDwightQA.service_price)||0,duration:Number(reservaDwightQA.duration_minutes)||durQA}
+       actions=[{label:'Sim',message:'Sim'},{label:'Não',message:'Não'}]
+      }else if(julSlots.length){
        const am=slotsSample(julSlots)
        reply=`Com o Juliano, ${emDia(diaQA)}, tenho ${listaOu(am)}. ${REGRA_EQUIPE} Qual fica melhor pra você?`
        actions=am.map((t:string)=>({label:t,message:t}))
@@ -7669,6 +7686,41 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
      actions=[]
     }
     intent='other';handoff=false
+   }
+  }
+ }
+ // v29.434.0 — caso Renato (20/12/2026, 06h23-06h26): "Agendei pra um às 16 e gostaria de agendar para o outro em
+ // seguida" e "Pode ser na sequência, por gentileza" (segundo filho) ouviram três vezes "prefere à tarde ou no final do
+ // dia?", e o Juliano fechou à mão incluindo o segundo corte na mesma reserva. Segunda pessoa logo depois da reserva que
+ // já existe = incluir o segundo corte nela (o mesmo caminho da inclusão de serviço: confirma, e no "sim" o banco confere
+ // se o tempo cabe). Filho/filha → corte infantil (a única soma de dois cortes que a regra das famílias aceita).
+ {
+  const histCli=(Array.isArray(body.history)?body.history:[]).filter((h:any)=>h&&h.role==='user').slice(-3).map((h:any)=>normalize(String(h.content||''))).join(' ')
+  const juntoQ=normalizedQuestion+' '+histCli
+  const emSeguida=/\b(em seguida|na sequencia|na sequencia dele|logo (depois|apos|em seguida)|depois dele|depois do (meu|dele|primeiro)|emendad[oa]|colad[oa] no)\b/.test(normalizedQuestion)
+   ||(/\b(em seguida|na sequencia|logo depois|depois dele)\b/.test(juntoQ)&&/^(pode ser|sim|isso|ok|pode)\b/.test(normalizedQuestion))
+  const outraPessoa=/\b(segundo|outro|2o|o outro|meu outro)\s+(filho|filha|menino|menina|moleque|garoto|irmao|sobrinho|neto)\b|\b(pro|pra|para o|para)\s+(o\s+)?outro\b|\bpara o segundo\b|\bsegundo filho\b/.test(juntoQ)
+  const reservaSeg:any=upcomingBookings.find((b:any)=>b&&b.booking_date&&b.booking_date>=today())||null
+  const jaTratadoSeg=/\b(confirmando: incluir|prontinho|reservad[oa]!)\b/i.test(String(reply||''))
+  if(emSeguida&&outraPessoa&&reservaSeg&&verifiedPhone&&!handoff&&!pediuHumano&&!jaTratadoSeg&&intent!=='cancel'){
+   const atuaisSeg=servicosDaReserva(String(reservaSeg.service_name||''))
+   const crianca=/\b(filh[oa]|menin[oa]|moleque|garoto|crianca)\b/.test(juntoQ)
+   const jaTemInfantil=atuaisSeg.some((a:any)=>/infantil/i.test(a.name))
+   const segundo:any=crianca&&!jaTemInfantil?findService('Corte de cabelo infantil'):null
+   const horaSeg=String(reservaSeg.start_time).slice(0,5)
+   if(segundo){
+    const todosSeg=[...atuaisSeg,segundo]
+    const composedSeg={name:todosSeg.map((x:any)=>x.name).join(' + '),price:todosSeg.reduce((a:number,x:any)=>a+Number(x.price||0),0),duration:todosSeg.reduce((a:number,x:any)=>a+Number(x.duration||0),0)}
+    next.pending_change_service_booking_id=reservaSeg.id
+    next.pending_change_service_new_name=composedSeg.name
+    next.pending_change_service_composed=composedSeg
+    reply=`Combinado: o segundo corte fica logo em seguida ao das ${horaSeg}, ${emDia(String(reservaSeg.booking_date).slice(0,10))}, na mesma reserva. A reserva passa a ser ${composedSeg.name} (${money(composedSeg.price)}, cerca de ${composedSeg.duration} min no total). Posso incluir? Responda sim ou não.`
+    actions=[{label:'Sim, incluir',message:'Sim, pode incluir'},{label:'Não, manter',message:'Não, manter como está'}]
+    intent='change_service';handoff=false
+    next.time=null;next.period=null
+   }else{
+    reply=`Para o segundo corte logo em seguida ao horário de ${emDia(String(reservaSeg.booking_date).slice(0,10))} às ${horaSeg}, já avisei o Juliano: ele inclui na sua reserva e te confirma por aqui.`
+    actions=[];intent='handoff';handoff=true
    }
   }
  }
