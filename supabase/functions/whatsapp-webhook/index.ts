@@ -1853,7 +1853,8 @@ Deno.serve(async (request: Request) => {
                 try {
                   const { data: prRow } = await admin.from('bookings').select('professionals(display_name,is_owner)').eq('id', novoId).maybeSingle()
                   const pr: any = (prRow as any)?.professionals
-                  if (pr && pr.is_owner === false && pr.display_name) parceiroTxt = ` Nesse horário quem te atende é o ${pr.display_name}, barbeiro parceiro da casa.`
+                  // v29.435.0 — pedido do Juliano (22/12/2026): a confirmação não cita mais quem atende.
+                  if (false && pr && pr.is_owner === false && pr.display_name) parceiroTxt = ` Nesse horário quem te atende é o ${pr.display_name}, barbeiro parceiro da casa.`
                 } catch (prErr) { console.error('[whatsapp-webhook] profissional do retorno', prErr) }
                 await sendWhatsapp(phone, `Prontinho. Seu retorno está reservado: ${pendInvite.service_name} em ${formatDateBR(pendInvite.date)} às ${escolhido}${valorTxt}.${parceiroTxt} ${parceiroTxt ? 'Te esperamos' : 'Te espero'}. Qualquer imprevisto, é só me chamar por aqui.`)
                 const pushSecretRet = Deno.env.get('PUSH_WEBHOOK_SECRET')

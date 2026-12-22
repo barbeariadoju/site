@@ -2824,5 +2824,13 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('214c "Sim" grava os dois cortes na reserva', /Corte de cabelo \+ Corte de cabelo infantil/.test(String(tr?.p_service_name || '')), tr || r3.reply)
   console.log('   214:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
 }
+// 215. v29.435.0 — caso Lucas (21/12/2026, 14h02): "Marquei pelo link" depois de reservar no site ouviu a pergunta do período.
+// E a confirmação da reserva não diz mais quem atende (pedido do Juliano, 22/12).
+{
+  const fut = [{ id: 'bl', booking_date: amanha, start_time: '08:45:00', duration_minutes: 80, service_name: 'Corte + Barba na navalha com toalha quente', status: 'confirmed' }]
+  const r = await turno({ msg: 'Marquei pelo link', history: [{ role: 'assistant', content: 'Você prefere de manhã, à tarde ou no final do dia?' }], state: { date: amanha, services: ['Corte + Barba Express'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} }, contexto: ctxCliente('Lucas Teste'), futuros: fut, vagas: { [amanha]: ['10:00'] } })
+  checar('215a "Marquei pelo link" confirma a reserva, sem pergunta de período', /está marcado/.test(r.reply) && /08:45/.test(r.reply) && !/manhã, à tarde/.test(r.reply), r.reply)
+  console.log('   215:', r.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

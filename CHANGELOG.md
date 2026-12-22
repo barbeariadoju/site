@@ -1,3 +1,17 @@
+## 29.435.0 — Sem aviso de quem atende; "marquei pelo link" (caso Lucas)
+
+- **Sem aviso do Dwight** (pedido do Juliano, 22/12: "não precisa mais avisar que é o Dwight que atende depois de
+  determinado horário, isso só vai confundir as pessoas"). Saiu o "Nesse horário quem te atende é o Dwight, barbeiro
+  parceiro da casa" da reserva pela JuIA e da reserva do convite de retorno; o prompt agora proíbe citar por conta
+  própria quem atende. O cron `bdj-aviso-parceiro` (48, aviso único antes do primeiro horário com o Dwight) foi
+  DESLIGADO; a function fica no ar, sem chamada. Continua respondendo quando o cliente PERGUNTA quem atende ou pede o
+  Juliano (inclusive o caso Frei, v29.434.0), porque aí calar seria pior. Não religar sem o Juliano pedir.
+- **Lucas** (21/12, 14h02): reservou pelo site e escreveu "Marquei pelo link"; ouviu de novo "prefere de manhã, à tarde
+  ou no final do dia?". "Marquei/agendei pelo link/site/agenda" afirma a reserva e ela é confirmada. Cenário 215.
+- Emerson (pendência da v29.434.0): corte + alisamento cabe às 15h de 29/12 (até 16h35). Mensagem enviada pelo
+  WhatsApp do Juliano perguntando se inclui; o "sim" passa pela troca de serviço da JuIA.
+- Simulador 517 ok, 3 falhas antigas (144). Vitest 497 ok. Nenhum arquivo do site mudou.
+
 ## 29.434.0 — Marketing nunca vai para a equipe; Frei, Emerson e Renato (19-22/12)
 
 Três achados menores da revisão de 22/12 e os erros das conversas de hoje até as 10h, que o Juliano pediu para corrigir.
