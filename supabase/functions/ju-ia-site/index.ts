@@ -775,6 +775,59 @@ const stripSpaces=(s:string)=>normalize(s).replace(/[^a-z0-9]/g,'')
 // "barba e pezinho", ou erro de digitação, ex. "barbo terapia" por
 // "Barboterapia") — tenta casar o texto do cliente direto contra o catálogo
 // antes de cair na lista genérica de mais procurados.
+// Texto único do "o espaço livre só cabe um serviço" (v29.433.0, casos Carlos e Vitor).
+// Parte pequena que ficou de fora (sobrancelha, pezinho: até 20 min) continua com o "o Ju vê na hora" do caso Frei
+// (v29.289.0); barba ou pigmentação inteira não cabe "na hora", então não se promete.
+const parteNaHora=(nome:string)=>Number(findService(nome)?.duration||99)<=20
+const textoCabeSoUm=(diaCap:string,hora:string,p:{fica:string,sai:string},todos:string,dur:number,perto:string[])=>{
+ const abre=`${diaCap} às ${hora}, o espaço livre na agenda cabe um serviço só: ${p.fica}. ${todos} leva cerca de ${dur} min e não cabe nesse horário.`
+ const so=`Só ${p.fica} às ${hora}${parteNaHora(p.sai)?` (${p.sai} o Ju vê na hora, se o tempo permitir)`:''}`
+ return perto.length
+  ?`${abre} Duas opções:\n*1* — ${todos} às ${perto[0]}${perto[1]?` (ou ${perto[1]})`:''}\n*2* — ${so}`
+  :`${abre} Duas opções:\n*1* — ${so}\n*2* — Ver outro dia com ${todos}`
+}
+// v29.433.0 — casos Carlos (21/12/2026, 20h40) e Vitor Hugo (22/12/2026, 08h54). O 10:45 era um buraco de 40 min
+// entre dois clientes: cabia um serviço só. Carlos pediu raspar + barba e, ao repetir "10:45", ouviu "acabou de ser
+// reservado por outro cliente" (ninguém reservou); Vitor ouviu "não cabe… chamei o Juliano" e ficou com o serviço
+// errado. Pedido do Juliano: dizer que o espaço livre só cabe UM serviço, em vez de "não está mais disponível".
+// Devolve o que cabe no horário tirando UMA parte (a mais barata primeiro). Combo do catálogo ("Raspar a cabeça +
+// Barba Express") é aberto nas partes, senão nunca sobrava "o resto".
+async function cabeSoParte(supabase:any,date:string,time:string,chosen:any[],duration:number):Promise<{fica:string,sai:string}|null>{
+ if(!date||!time)return null
+ const partes=chosen.flatMap((s:any)=>{
+  const nome=String(s?.name||'')
+  if(!nome.includes(' + '))return [s]
+  const ps=nome.split(' + ').map((x:string)=>findService(x.trim()))
+  return ps.every(Boolean)?ps:[s]
+ })
+ if(partes.length<2)return null
+ const porPreco=partes.slice().sort((a:any,b:any)=>Number(a.price||0)-Number(b.price||0))
+ for(const sai of porPreco){
+  const resto=partes.filter((x:any)=>x!==sai)
+  const dR=resto.reduce((a:number,x:any)=>a+Number(x.duration||0),0)
+  if(!dR||dR>=duration)continue
+  const {data}=await supabase.rpc('get_available_slots',{p_date:date,p_duration_minutes:dR})
+  if((data||[]).some((x:any)=>String(x.slot_time).slice(0,5)===time))return {fica:resto.map((x:any)=>x.name).join(' + '),sai:sai.name}
+ }
+ return null
+}
+// v29.433.0 — caso Vitor: lista de serviços dita em frase solta ("quero raspar, fazer a barba, que é o cavanhaque, e
+// a pigmentação"). Palavra-chave por família; a pigmentação "na barba" não conta como barba. Raspar/corte + Barba
+// Express viram o combo do catálogo quando ele existe (preço do combo). Só serve para listas de 2 ou mais.
+function servicosFalados(nq:string){
+ const t=String(nq||'')
+ const temPig=/\bpi\w{0,2}ment\w*|\bpint(ar|ura)\b[^.!?]{0,12}\bbarba/.test(t)
+ const semPig=t.replace(/\bpi\w{0,2}ment\w*( (na|da|de|do) (barba|cavanhaque|bigode))?/g,' ').replace(/\bpint(ar|ura) (a |da )?(barba|cavanhaque)/g,' ')
+ const nomes:string[]=[]
+ if(/\braspa\w*|\bna zero\b|\bmaquina zero\b/.test(semPig))nomes.push('Raspar a cabeça')
+ else if(/\bcort\w*|\bcabelo\b/.test(semPig))nomes.push('Corte de cabelo')
+ if(/\bbarba|\bcavanhaque|\bbigode/.test(semPig))nomes.push(/oz[oô]ni|barboterapia/.test(semPig)?'Barboterapia com vaporizador de ozônio':/navalha|toalha/.test(semPig)?'Barba na navalha com toalha quente':'Barba Express')
+ if(temPig)nomes.push(/\b(barba|cavanhaque|bigode)\b/.test(t)?'Pigmentação de Barba':'Pigmentação Capilar (Tintura)')
+ if(/\bsobrancelha/.test(t))nomes.push('Sobrancelha Masculina')
+ const combo=nomes.length>=2&&nomes[1]==='Barba Express'?services.find(x=>x.name===`${nomes[0]==='Corte de cabelo'?'Corte':nomes[0]} + Barba Express`):null
+ const finais=combo?[combo.name,...nomes.slice(2)]:nomes
+ return finais.map(n=>services.find(x=>x.name===n)).filter(Boolean) as any[]
+}
 function findServicesLoose(text:string){
  const n=normalize(text)
  const exact=services.find(s=>normalize(s.name)===n)
@@ -2558,7 +2611,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // dobro" numa conversa em que ninguém pediu nada. Comparar não é comprar.
  const dropBarbaRedundante=()=>{
   if(isExplainQuestion)return
-  const rank=(n:string)=>/oz[oô]ni/i.test(n)?3:/barboterapia/i.test(n)?2:/barba/i.test(n)?1:0
+  // v29.433.0 — caso Vitor (22/12/2026, 08h51): "Pigmentação de Barba" casava /barba/ e saía como "barba em dobro" ao
+  // lado da Barba Express. Pigmentação é cor, não é serviço da família barba (BARBA em service-rules.js não a tem).
+  const rank=(n:string)=>/pigment/i.test(n)?0:/oz[oô]ni/i.test(n)?3:/barboterapia/i.test(n)?2:/barba/i.test(n)?1:0
   const barbas=chosen.filter((c:any)=>rank(String(c.name))>0)
   if(barbas.length<2)return
   const melhor=barbas.reduce((a:any,b:any)=>rank(String(b.name))>rank(String(a.name))?b:a)
@@ -3189,12 +3244,27 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // deixa para a próxima" levou oferta de horário na terça. Quem cancela por machucado, doença ou luto
   // recebe solidariedade, o horário liberado e nenhuma oferta; a conversa fecha (dismissed).
   const cancelSolidario=noticiaDificil(message)
+  const pedidoCancelEducado=/\b(tem como|da pra|consegue|conseguiria|poderia|pode|podia)\b[^.!?]{0,30}\b(desmarc\w*|cancel\w*)\b/.test(normalizedQuestion)
+   &&!/\b(regra|politica|multa|taxa|prazo|antecedencia|cobr\w*|custa|perco|perde)\b/.test(normalizedQuestion)
+  // v29.433.0 (caso Jesse): imprevisto, urgência, viagem ou problema de família — o cliente avisou e foi embora. Confirma
+  // o cancelamento numa frase e fecha; oferecer horário novo para quem está pegando a estrada é gerar mais conversa.
+  const cancelImprevisto=/\b(imprevist\w*|emergencia|urgencia|problema de familia|problema familiar|problema em casa|vou (ter que )?(viajar|embora)|tive que (viajar|sair)|vou ter que (ir|sair))\b/.test(normalizedQuestion)
   const doCancel=async(bookingId:string)=>{
    const {data:cancelledRows,error:cancelError}=await supabase.rpc('whatsapp_cancel_booking',{p_phone:verifiedPhone,p_booking_id:bookingId})
    const cancelled=Array.isArray(cancelledRows)?cancelledRows[0]:cancelledRows
    if(cancelError||!cancelled){
-    reply='Não consegui cancelar agora — pode já ter passado do horário ou já ter sido cancelado. Se precisar, o Juliano confirma direto com você.'
-    handoff=true
+    // v29.433.0 (caso Jesse): o Juliano já tinha cancelado no painel; o "Sim" ouviu "pode já ter passado do horário ou
+    // já ter sido cancelado". Confere no banco e diz o que é: já cancelado = confirma; o resto vai pro Juliano.
+    const {data:jaB}=await supabase.from('bookings').select('status,booking_date,start_time,service_name').eq('id',bookingId).maybeSingle()
+    if(jaB&&jaB.status==='cancelled'){
+     reply=`Seu horário de ${formatDateBR(jaB.booking_date)} às ${String(jaB.start_time).slice(0,5)} (${jaB.service_name}) já está cancelado. Quando precisar, é só chamar por aqui.`
+     handoff=false;actions=[]
+     next.date=null;next.time=null;next.period=null;next.pending_rebook=undefined
+     next.dismissed=true
+    }else{
+     reply='Não consegui cancelar por aqui. Já avisei o Juliano, que cancela e te confirma em seguida.'
+     handoff=true
+    }
    }else{
     handoff=false
     // v29.181.0 — pedido do Juliano (12/09/2026, caso Lucas, 07h57): depois do "Pronto! Cancelei…
@@ -3215,7 +3285,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     let rebookOffer:{date:string,slots:string[]}|null=null
     // v29.336.0 — caso Vanessa: quem cancelou porque vai esperar (o cabelo crescer, ver a agenda) não recebe oferta de dia novo.
     const cancelEspera=[...(Array.isArray(body.history)?body.history:[]).filter((h:any)=>h&&h.role==='user').slice(-4).map((h:any)=>normalize(String(h.content||''))),normalizedQuestion].some((t:string)=>postponeSignal(t))
-    if(rebookNames.length&&!cancelSolidario&&!cancelEspera){
+    if(rebookNames.length&&!cancelSolidario&&!cancelEspera&&!cancelImprevisto){
      try{
       // findNextAvailableDate começa no dia SEGUINTE ao informado: partir de "ontem" inclui hoje.
       const ontem=new Date(today()+'T12:00:00-03:00');ontem.setDate(ontem.getDate()-1)
@@ -3230,6 +3300,11 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      next.dismissed=true
      actions=[]
      fechouSolidario=true
+    }else if(cancelImprevisto){
+     reply=`Pronto, cancelei o seu horário de ${formatDateBR(cancelled.booking_date)} às ${String(cancelled.start_time).slice(0,5)} (${cancelled.service_name}). Quando precisar, é só chamar por aqui.`
+     next.date=null;next.time=null;next.period=null;next.pending_rebook=undefined
+     next.dismissed=true
+     actions=[]
     }else if(cancelEspera){
      reply=`Pronto, cancelei o horário de ${formatDateBR(cancelled.booking_date)} às ${String(cancelled.start_time).slice(0,5)}. Quando quiser marcar de novo, é só me chamar por aqui.`
      next.date=null;next.time=null;next.period=null;next.pending_rebook=undefined
@@ -3318,7 +3393,11 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
 *1* — Remarcar
 *2* — Cancelar`
     actions=[{label:'1 — Remarcar',message:'1'},{label:'2 — Cancelar',message:'2'}]
-   }else if(cancelAsk&&!cancelNegated&&!cancelHypothetical&&!/\?/.test(message)&&!/\b(como|qual|quanto|posso|politica|regra|multa|taxa|prazo|antecedencia)\b/.test(normalizedQuestion)){
+   }else if(cancelAsk&&!cancelNegated&&!cancelHypothetical&&((!/\?/.test(message)&&!/\b(como|qual|quanto|posso|politica|regra|multa|taxa|prazo|antecedencia)\b/.test(normalizedQuestion))||pedidoCancelEducado)){
+    // v29.433.0 — caso Jesse (22/12/2026, 07h47): áudio "não vou conseguir hoje, tem como você desmarcar pra mim, por
+    // favor?" ouviu "é esse que você quer cancelar? Responda sim ou não". Ele estava dirigindo; o horário ficou preso
+    // até o Juliano cancelar na mão. "Tem como/pode/consegue desmarcar" é pedido educado, não dúvida: cancela direto.
+    // Dúvida de regra ("tem multa?", "qual o prazo?") segue no sim/não.
     // v29.271.0 — caso Henrique (01/10/2026, 12h28): "Tive um imprevisto aqui vou ter que desmarcar", um
     // só agendamento, e a JuIA ainda perguntou "é esse que você quer cancelar? Responda sim ou não". Ele
     // respondeu dez minutos depois; quem não responde deixa o horário preso e vira falta. Pedido
@@ -4140,17 +4219,22 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
        try{
         const {data:slotsAlt}=await supabase.rpc('get_available_slots_excluding',{p_date:target.booking_date,p_duration_minutes:desired.duration,p_exclude_booking_id:target.id})
         const minT=(h:string)=>Number(h.slice(0,2))*60+Number(h.slice(3,5))
-        alternativa=(slotsAlt||[]).map((x:any)=>String(x.slot_time).slice(0,5)).filter((h:string)=>h!==horaT&&Math.abs(minT(h)-minT(horaT))<=30)
+        const livres=(slotsAlt||[]).map((x:any)=>String(x.slot_time).slice(0,5)).filter((h:string)=>h!==horaT)
+        alternativa=livres.filter((h:string)=>Math.abs(minT(h)-minT(horaT))<=30)
          .sort((a:string,b:string)=>Math.abs(minT(a)-minT(horaT))-Math.abs(minT(b)-minT(horaT))||minT(a)-minT(b))[0]||''
+        // v29.433.0 — caso Vitor (22/12/2026, 08h54): nada a 30 min e a JuIA chamou o Juliano, com o cliente ainda ali.
+        // Sem vizinho perto, oferece o primeiro horário DEPOIS, no mesmo dia, em que o serviço novo cabe.
+        if(!alternativa)alternativa=livres.find((h:string)=>minT(h)>minT(horaT))||''
        }catch(altErr){console.error('[ju-ia-site] troca: horário alternativo',altErr)}
       }
       if(alternativa){
        next.pending_swap_move={booking_id:target.id,date:target.booking_date,time:alternativa,old_time:horaT,old_service:target.service_name,service:desired.name,price:desired.price,duration:desired.duration}
-       reply=`Às ${horaT} não cabe ${desired.name} (cerca de ${desired.duration} min) sem encostar no próximo cliente. Às ${alternativa} cabe: quer que eu passe seu horário para ${alternativa}, já com ${desired.name} (${money(desired.price)})? Responda sim ou não.`
+       // v29.433.0 (pedido do Juliano, casos Carlos e Vitor): diz que o espaço livre cabe um serviço só, não "encostar".
+       reply=`Às ${horaT}, o espaço livre na agenda cabe um serviço só${target?.service_name?` (o ${target.service_name} que já está marcado)`:''}. ${desired.name} leva cerca de ${desired.duration} min e não cabe nesse horário. Às ${alternativa} cabe: quer que eu passe seu horário para ${alternativa}, já com ${desired.name} (${money(desired.price)})? Responda sim ou não.`
        actions=[{label:`Sim, ${alternativa}`,message:'Sim'},{label:'Não, manter',message:'Não'}]
        handoff=false
       }else{
-       reply=`${horaT?`Às ${horaT}`:'Nesse horário'} não cabe ${desired.name} (cerca de ${desired.duration} min) sem encostar no próximo cliente. Seu horário continua ${target?.service_name?`com ${target.service_name}`:'como está'}, e já chamei o Juliano para ver se ele consegue ajustar.`
+       reply=`${horaT?`Às ${horaT}`:'Nesse horário'}, o espaço livre na agenda cabe um serviço só, e ${desired.name} (cerca de ${desired.duration} min) não cabe, nem em outro horário desse dia. Seu horário continua ${target?.service_name?`com ${target.service_name}`:'como está'}, e já chamei o Juliano para ver se ele consegue ajustar.`
        handoff=true
       }
       next.pending_change_service_new_name=null;next.pending_change_service_composed=null
@@ -4284,7 +4368,19 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      reply=`Confirmando: trocar o serviço do seu agendamento de ${formatDateBR(b.booking_date)} às ${String(b.start_time).slice(0,5)}, de "${b.service_name}" para "${alvoTroca.name}" (${money(alvoTroca.price)}, aproximadamente ${alvoTroca.duration} min)? Responda sim ou não.`
      actions=[{label:'Sim, trocar',message:'Sim, pode trocar'},{label:'Não, manter',message:'Não, manter o serviço atual'}]
     }else{
+     // v29.433.0 — caso Vitor (22/12/2026, 08h49): "eu quero raspar, fazer a barba, que é o cavanhaque, e a
+     // pigmentação" ouviu "Qual serviço você quer no lugar?" e a troca acabou deixando SÓ a pigmentação. Quem diz
+     // dois ou mais serviços já disse a lista inteira: confirma o atendimento completo numa pergunta só.
+     const listaFrase=servicosFalados(normalizedQuestion)
+     if(listaFrase.length>=2){
+      const composed={name:listaFrase.map((x:any)=>x.name).join(' + '),price:listaFrase.reduce((a:number,x:any)=>a+Number(x.price||0),0),duration:listaFrase.reduce((a:number,x:any)=>a+Number(x.duration||0),0)}
+      next.pending_change_service_new_name=composed.name
+      next.pending_change_service_composed=composed
+      reply=`Confirmando: seu agendamento de ${formatDateBR(b.booking_date)} às ${String(b.start_time).slice(0,5)} passa a ser ${composed.name} (${money(composed.price)}, aproximadamente ${composed.duration} min)? Responda sim ou não.`
+      actions=[{label:'Sim',message:'Sim'},{label:'Não, manter',message:'Não, manter o serviço atual'}]
+     }else{
      reply=`Vamos trocar o serviço do seu agendamento de ${formatDateBR(b.booking_date)} às ${String(b.start_time).slice(0,5)} (atualmente ${b.service_name}). Qual serviço você quer no lugar?`
+     }
     }
     handoff=false
    }
@@ -4540,7 +4636,15 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const horaFit=normalizedQuestion.match(/\b(\d{1,2})\s*(?::|h)\s*(\d{2})?\b/)
   const altCitado=horaFit?altsFit.find((t:string)=>Number(t.slice(0,2))===Number(horaFit[1])&&Number(t.slice(3,5))===Number(horaFit[2]||0)):null
   const altAceito=altsFit.length?(altCitado||(simpleYes&&!simpleNo&&!horaFit&&!/\?\s*$/.test(normalizedQuestion.trim())?altsFit[0]:null)):null
-  const soBase=!altAceito&&((escolheu2&&!pfc.semOutroHorario)||(escolheu1&&pfc.semOutroHorario)||semAdded||manterBase||/\bso\b[\s\S]*?\b(corte|cabelo)\b|\bsem (a )?barba\b|\bdeixa (so )?o corte\b/.test(normalizedQuestion))
+  // v29.433.0 (caso Carlos): respondeu a escolha digitando o horário — o do serviço único ou o dos dois.
+  const horaDigitada=horaFit?`${String(Number(horaFit[1])).padStart(2,'0')}:${String(Number(horaFit[2]||0)).padStart(2,'0')}`:''
+  const digitouHoraBase=Boolean(horaDigitada)&&!altsFit.length&&horaDigitada===String(pfc.time).slice(0,5)
+  if(horaDigitada&&!altsFit.length&&pfc.alt&&horaDigitada===String(pfc.alt).slice(0,5)){
+   next.time=pfc.alt
+   chosen=next.services.map((n:string)=>findService(n)).filter(Boolean)
+   intent='book';handoff=false
+  }
+  const soBase=!altAceito&&!(horaDigitada&&pfc.alt&&horaDigitada===String(pfc.alt).slice(0,5))&&(digitouHoraBase||(escolheu2&&!pfc.semOutroHorario)||(escolheu1&&pfc.semOutroHorario)||semAdded||manterBase||/\bso\b[\s\S]*?\b(corte|cabelo)\b|\bsem (a )?barba\b|\bdeixa (so )?o corte\b/.test(normalizedQuestion))
   if(altAceito){
    next.time=altAceito
    chosen=next.services.map((n:string)=>findService(n)).filter(Boolean)
@@ -4556,8 +4660,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    // Parte da lista do TURNO ANTERIOR (state), não da atual: o modelo pode ter acrescentado
    // serviço por palavra solta ("pigmentação" → Pigmentação de Barba) nesta mesma mensagem.
    const baseLista=(Array.isArray(state?.services)&&state.services.length?state.services:next.services) as string[]
+   // v29.433.0 (caso Carlos): o pedido era o combo "Raspar a cabeça + Barba Express"; "só raspar" tira a parte de dentro dele.
    const manter=pfc.added
-    ?baseLista.filter((n:string)=>n!==pfc.added)
+    ?baseLista.flatMap((n:string)=>n.includes(' + ')&&n.split(' + ').includes(String(pfc.added))?n.split(' + ').filter((x:string)=>x!==pfc.added):[n]).filter((n:string)=>n!==pfc.added)
     :baseLista.filter((n:string)=>normalize(n).includes('corte'))
    if(manter.length){
     next.services=manter
@@ -5022,7 +5127,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // Só dispara com marcador claro de dispensa (nunca um "não" seco, que pode ser resposta a
  // pergunta do fluxo) e nunca no meio de uma confirmação pendente (pending_*).
  {
-  const temPendencia=Object.keys(state||{}).some(k=>k.startsWith('pending_')&&(state as any)[k])
+  // v29.433.0 — caso Carlos (21/12/2026, 20h38): depois do "Duas opções: 1/2" (pending_fit_choice), "Tendi vou ver aqui e
+  // te aviso" ainda contava como pergunta pendente e recebeu a lista de horários. Oferta de encaixe não prende ninguém.
+  const temPendencia=Object.keys(state||{}).some(k=>k.startsWith('pending_')&&k!=='pending_fit_choice'&&(state as any)[k])
   const q=normalizedQuestion.trim()
   // v29.379.0 — caso Felipe (25/11/2026, 18h01): logo depois de cancelar, "Vou verificar um novo horário e retorno.
   // Obrigado" recebeu "Consigo te atender na sexta sim! Manhã ou tarde?". O "horário" de "verificar um novo horário"
@@ -5042,7 +5149,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // v29.180.0 — caso Breno (11/09/2026, 14h49): "Certo, só um minuto então" e "vou só ver se posso ir
   // mais cedo" caíram no "me embolei" (o primeiro) e na repetição da oferta (o segundo). Quem pede
   // um minuto está pensando: "fico no aguardo", e só.
-  const adiou=/\b(vou|vo) (so |ja |rapidinho |dar uma )?(ver|olhar|olhada|conferir|confirmar|checar)\b|\b(so |apenas )?um (minuto|minutinho|momento|momentinho|instante|instantinho|segundo|segundinho)\b|\bja (te )?(falo|volto|respondo|aviso)\b|\b(pera|perai|pera ai|espera ai|aguarda ai|calma ai)\b|\bte (aviso|falo|chamo|retorno|(mando|envio|mandarei) (uma )?(mensagem|msg|zap|whats))\b|\b(depois|mais tarde|amanha) (eu )?(te )?(aviso|falo|chamo|confirmo|retorno)\b|\bqualquer coisa (eu )?(te )?(chamo|aviso|falo)\b/.test(q)&&!/\?/.test(qSemCortesia)
+  const adiou=/\b(vou|vo) (so |ja |rapidinho |dar uma )?(ver|olhar|olhada|conferir|confirmar|checar)\b|\b(so |apenas )?um (minuto|minutinho|momento|momentinho|instante|instantinho|segundo|segundinho)\b|\bja (te )?(falo|volto|respondo|aviso)\b|\b(pera|perai|pera ai|espera ai|aguarda ai|calma ai)\b|\bte (aviso|falo|chamo|retorno|(mando|envio|mandarei) (uma )?(mensagem|msg|zap|whats))\b|\b(depois|mais tarde|amanha) (eu )?(te )?(aviso|falo|chamo|confirmo|retorno)\b|\bqualquer coisa (eu )?(te )?(chamo|aviso|falo)\b|\beu vejo\b[^.!?]{0,30}\b(e )?(te )?(falo|aviso|retorno|chamo)\b|\b(falo|aviso|retorno) com (voce|vc)\b/.test(q)&&!/\?/.test(qSemCortesia)
   // v29.215.0 — caso Newton (sábado 19/09, 17h43): "Não. Obrigado." com PONTO no meio não casava com
   // "nao,? obrigado" — a recusa passou batida, o modelo leu como pedido e saiu "Consigo te atender na
   // terça sim!" a quem tinha acabado de dizer não. Vírgula, ponto, exclamação ou nada: é a mesma recusa.
@@ -5134,11 +5241,13 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // v29.366.0 — caso Fábio (19/11/2026, 09h15): "Ah ótimo irei verificar" depois da lista da manhã caiu no "me embolei" e
   // ficou como lead a cobrar. Quem vai verificar a própria agenda está adiando: fica combinado, sem cobrança.
   const adiouComMotivo=!temPedidoNovo&&!temPendencia&&qSemCortesia.trim().length<=140&&!/\?/.test(qSemCortesia)&&(adiou||postponeSignal(q)||/\bvou (ver|falar|conversar) com (a |o |minha |meu )/.test(q)||vaiVerificar(q))
-  const dispensaPura=adiouComMotivo||q.length<=80&&!temPendencia&&recusaDeHorario||q.length<=60&&!temPedidoNovo&&!temPendencia&&(adiou||/\b(nao|n)[\s,.!]*(obrigad|valeu|brigad|precisa|quero (mais|nao)|vou querer)|\bvou deixar\b|\bdeixa (pra|para) (outra|proxima|depois)\b|\bfica pra proxima\b|\bpor enquanto nao\b|\bobrigad[oa] mesmo assim\b|\bmas obrigad|\bagradeco mesmo assim\b|\btudo bem entao\b|\bdepois eu (vejo|marco|falo|chamo)\b|\boutro dia eu (vejo|marco|falo)\b/.test(q))
+  // v29.433.0 (caso Carlos, 20h42): "Ok" depois de "Vou ver com o Juliano se dá para te encaixar…" recebeu a lista de novo.
+  const ackAposEncaixe=/vou ver com o Juliano se dá para te encaixar/i.test(ultimaFalaJuIA)&&/^(ok|okay|blz|beleza|certo|combinado|ta bom|ta|show|valeu|obrigad[oa]|joia|fechou|ok obrigad[oa]|ok valeu)[\s!.]*$/.test(q)
+  const dispensaPura=ackAposEncaixe||adiouComMotivo||q.length<=80&&!temPendencia&&recusaDeHorario||q.length<=60&&!temPedidoNovo&&!temPendencia&&(adiou||/\b(nao|n)[\s,.!]*(obrigad|valeu|brigad|precisa|quero (mais|nao)|vou querer)|\bvou deixar\b|\bdeixa (pra|para) (outra|proxima|depois)\b|\bfica pra proxima\b|\bpor enquanto nao\b|\bobrigad[oa] mesmo assim\b|\bmas obrigad|\bagradeco mesmo assim\b|\btudo bem entao\b|\bdepois eu (vejo|marco|falo|chamo)\b|\boutro dia eu (vejo|marco|falo)\b/.test(q))
   // v29.405.1 — caso João (09/12, 14h35): "não precisa mais nenhum trabalho adicional" logo depois de reservar ouviu "quando
   // quiser dar um trato no visual, é só me chamar" — soava como se não tivesse horário. Quem tem horário ouve que fica assim.
   if(!diaRecusado&&!diaSo&&!recusaNenhum&&dispensaPura&&intent!=='book'&&intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'){
-   reply=next.dismissed?'':(adiou||adiouComMotivo?'Combinado, fico no aguardo. Quando decidir, é só me chamar por aqui que eu reservo.':pedidoDeHoje?`Entendi. Vou ver com o Juliano se dá para te encaixar ${diaDoPedidoFalado} às ${pedidoDeHoje}; se der, te respondo por aqui.`:recusaCurtaDaLista?'Entendi. Qual horário ficaria bom para você? Eu vejo se consigo, ou te ofereço outro dia.':upcomingBookings.length?`Combinado, fica assim. Te espero ${emDia(String(upcomingBookings[0].booking_date).slice(0,10))} às ${String(upcomingBookings[0].start_time).slice(0,5)}.`:'Tranquilo! 😊 Sem problema nenhum — quando quiser dar um trato no visual, é só me chamar por aqui. Até logo! 💈')
+   reply=next.dismissed?'':ackAposEncaixe?'Combinado. Se o Juliano conseguir o encaixe, te aviso por aqui.':(adiou||adiouComMotivo?'Combinado, fico no aguardo. Quando decidir, é só me chamar por aqui que eu reservo.':pedidoDeHoje?`Entendi. Vou ver com o Juliano se dá para te encaixar ${diaDoPedidoFalado} às ${pedidoDeHoje}; se der, te respondo por aqui.`:recusaCurtaDaLista?'Entendi. Qual horário ficaria bom para você? Eu vejo se consigo, ou te ofereço outro dia.':upcomingBookings.length?`Combinado, fica assim. Te espero ${emDia(String(upcomingBookings[0].booking_date).slice(0,10))} às ${String(upcomingBookings[0].start_time).slice(0,5)}.`:'Tranquilo! 😊 Sem problema nenhum — quando quiser dar um trato no visual, é só me chamar por aqui. Até logo! 💈')
    if(pedidoDeHoje&&!next.dismissed){
     const psE=Deno.env.get('PUSH_WEBHOOK_SECRET')?.trim()
     if(psE)await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psE},body:JSON.stringify({custom:{title:`Pedido de encaixe às ${pedidoDeHoje}`,body:`${next.name||contextFullName||'Cliente'} queria ${diaDoPedidoFalado} às ${pedidoDeHoje} e recusou os outros horários. Se der para encaixar, responda no WhatsApp.`,url:'/admin-agenda.html?app=1',tag:`encaixe-${verifiedPhone||'site'}-${pedidoDeHoje}`}})}).catch(()=>{})
@@ -6056,6 +6165,24 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
      actions=slotsSample(allSlots).map((t:string)=>({label:t,message:t}))
      extendedOffered=true
     }
+    // v29.433.0 — casos Carlos e Vitor: o horário existe, só não cabe tudo. Diz isso, com as duas saídas.
+    if(!extendedOffered){
+     const soParte=await cabeSoParte(supabase,next.date,effectiveTime,chosen,duration)
+     if(soParte){
+      const mmP=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
+      const perto=allSlots.slice().sort((a:string,b:string)=>Math.abs(mmP(a)-mmP(effectiveTime))-Math.abs(mmP(b)-mmP(effectiveTime))).slice(0,2)
+      reply=textoCabeSoUm(emDiaCap(next.date),effectiveTime,soParte,serviceNames,duration,perto)
+      actions=perto.length
+       ?[{label:`${serviceNames} às ${perto[0]}`,message:'1'},{label:`Só ${soParte.fica} às ${effectiveTime}`,message:'2'}]
+       :[{label:`Só ${soParte.fica} às ${effectiveTime}`,message:'1'},{label:'Ver outro dia',message:'2'}]
+      next.pending_fit_choice={time:effectiveTime,added:soParte.sai,alt:perto[0]||null,semOutroHorario:!perto.length,naHora:parteNaHora(soParte.sai)}
+      next.last_requested_time=effectiveTime;next.last_requested_date=next.date
+      next.time=null
+      respostaConferidaNaAgenda=true
+      handoff=false
+      extendedOffered=true
+     }
+    }
     if(!extendedOffered){
      const periodoPedido=slotHour(effectiveTime)<12?'morning':slotHour(effectiveTime)<18?'afternoon':'evening'
      const samePeriod=slotsForPeriod(allSlots,periodoPedido)
@@ -6557,27 +6684,17 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       // outro dia?". Não veio. O corte cabia — e o Juliano decide na hora se dá para a sobrancelha. Quando
       // o pedido tem mais de um serviço e, tirando UM deles (o mais barato), o resto cabe no horário, a
       // JuIA oferece isso primeiro; o que ficou de fora vai na anotação do agendamento para o Juliano.
-      let semUm:{fica:string,sai:string}|null=null
-      if(chosen.length>1&&alvo){
-       const porPreco=chosen.slice().sort((a:any,b:any)=>Number(a.price||0)-Number(b.price||0))
-       for(const sai of porPreco){
-        const resto=chosen.filter((s:any)=>s!==sai)
-        const dResto=resto.reduce((a:number,s:any)=>a+Number(s.duration||0),0)
-        const {data:slotsResto}=await supabase.rpc('get_available_slots',{p_date:next.date,p_duration_minutes:dResto})
-        if((slotsResto||[]).some((x:any)=>String(x.slot_time).slice(0,5)===alvo)){semUm={fica:resto.map((s:any)=>s.name).join(' + '),sai:sai.name};break}
-       }
-      }
+      // v29.433.0: o helper abre o combo do catálogo nas partes (caso Carlos: "Raspar a cabeça + Barba Express").
+      const semUm:{fica:string,sai:string}|null=alvo?await cabeSoParte(supabase,next.date,alvo,chosen,duration):null
       // v29.138.0: curto e claro — o horário foi tomado (ou o serviço cresceu e não cabe),
       // e o próximo que existe. Uma pergunta só.
       if(semUm){
        const diaCap=emDia(next.date).charAt(0).toUpperCase()+emDia(next.date).slice(1)
-       reply=perto.length
-        ?`${diaCap} às ${alvo} o tempo dá para ${semUm.fica}; com ${semUm.sai} junto não cabe. Duas opções:\n*1* — ${nomes} às ${perto[0]}${perto[1]?` (ou ${perto[1]})`:''}\n*2* — ${semUm.fica} às ${alvo}, e ${semUm.sai} o Ju vê na hora, se o tempo permitir`
-        :`${diaCap} às ${alvo} o tempo dá para ${semUm.fica}; com ${semUm.sai} junto não cabe. Duas opções:\n*1* — ${semUm.fica} às ${alvo}, e ${semUm.sai} o Ju vê na hora, se o tempo permitir\n*2* — Ver outro dia com ${nomes}`
+       reply=textoCabeSoUm(diaCap,alvo,semUm,nomes,duration,perto)
        actions=perto.length
         ?[{label:`${nomes} às ${perto[0]}`,message:'1'},{label:`${semUm.fica} às ${alvo}`,message:'2'}]
         :[{label:`${semUm.fica} às ${alvo}`,message:'1'},{label:'Ver outro dia',message:'2'}]
-       next.pending_fit_choice={time:alvo,added:semUm.sai,alt:perto[0]||null,semOutroHorario:!perto.length,naHora:true}
+       next.pending_fit_choice={time:alvo,added:semUm.sai,alt:perto[0]||null,semOutroHorario:!perto.length,naHora:parteNaHora(semUm.sai)}
        next.time=null
        respostaConferidaNaAgenda=true
       }else{

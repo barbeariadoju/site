@@ -1,3 +1,36 @@
+## 29.433.0 — "O espaço livre cabe um serviço só" e cancelamento direto (casos Carlos, Vitor e Jesse, 21-22/12)
+
+Revisão da JuIA de sexta 18/12 9h25 a terça 22/12 9h40 (42 conversas), com os dois casos que o Juliano apontou.
+
+- **Espaço que só cabe um serviço** (pedido do Juliano). Carlos (21/12, 20h40) recebeu o 10:45 (buraco de 40 min),
+  pediu raspar + barba e, ao repetir "10:45", ouviu "acabou de ser reservado por outro cliente" — ninguém tinha
+  reservado. Vitor Hugo (22/12, 08h54) ouviu "não cabe… sem encostar no próximo cliente, chamei o Juliano". Agora as
+  duas rotas (horário fora da lista e reserva recusada pelo banco) dizem "o espaço livre na agenda cabe um serviço só:
+  X. X + Y leva cerca de N min e não cabe nesse horário", com 1) os dois no horário em que cabem e 2) só X no horário
+  pedido. Função única `cabeSoParte` (abre o combo do catálogo nas partes) e texto único `textoCabeSoUm`. "2" ou o
+  horário digitado reservam só X; "1" ou o outro horário reservam tudo. O "o Ju vê na hora" do caso Frei (v29.289.0)
+  fica só para adicional de até 20 min (sobrancelha, pezinho): barba ou pigmentação inteira não cabe "na hora".
+- **Troca de serviço que não cabe** (Vitor): sem horário a 30 min, oferece o primeiro horário DEPOIS no mesmo dia em
+  que cabe, em vez de chamar o Juliano; só antes não, para não oferecer horário que já passou. Quem diz dois ou mais
+  serviços ("raspar, a barba, que é o cavanhaque, e a pigmentação") recebe a confirmação da lista inteira, não "qual
+  serviço você quer no lugar?" (`servicosFalados`). E a Pigmentação de Barba deixou de contar como "barba em dobro" ao
+  lado da Barba Express — não está na família BARBA do `service-rules.js`.
+- **Cancelamento direto** (Jesse, 22/12, 07h47, áudio dirigindo): "tem como você desmarcar pra mim, por favor?" com um
+  horário só ouviu "é esse? Responda sim ou não" e o horário ficou preso até o Juliano cancelar no painel. Pedido
+  educado (tem como / pode / consegue + desmarcar/cancelar) também cancela direto; dúvida de regra ("tem multa?",
+  "qual o prazo?") continua no sim/não. Imprevisto, urgência, viagem ou problema de família: confirma em uma frase e
+  fecha, sem oferecer horário novo. E se o "sim" chega depois de o horário já ter sido cancelado, a resposta diz "já está
+  cancelado" em vez de "pode já ter passado do horário ou já ter sido cancelado".
+- **Lista repetida** (Carlos 20h38-20h43, Caio 18/12 14h07): "vou ver aqui e te aviso" logo depois da oferta de encaixe,
+  "eu vejo amanhã cedo e falo com você" e "Ok" depois de "vou ver com o Juliano se dá para te encaixar" recebiam a
+  mesma lista de horários (três vezes no Carlos). A oferta de encaixe não prende mais a conversa como pergunta pendente.
+
+Simulador: cenários 208-211 (507 ok; as 3 falhas do 144, "tem segunda?", já existiam antes). `npm test`: 104 ok e 1
+falha de rota do /agendar/horario/ que passou na repetição (instável, nenhum arquivo do site mudou).
+
+Caso Vitor resolvido na mão nesta sessão: mensagem às 9h56 oferecendo 12:05 com os três serviços (R$ 110,00, ~1h35) e
+a troca armada no estado da conversa — o "sim" dele move o horário e troca o serviço.
+
 ## 29.432.0 — Mensagem repetida com o código interno do WhatsApp não abre segunda conversa (caso Pedro, 18/12)
 
 Às 13h49 o "Só corte" do Pedro chegou pelo telefone e, 9 s depois, de novo com um código de 15 dígitos no lugar do número.

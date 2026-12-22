@@ -1007,7 +1007,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const st = { services: ['Corte de cabelo', 'Sobrancelha Masculina'], servicos_escolhidos: ['Corte de cabelo', 'Sobrancelha Masculina'], date: dia1, time: '16:45', name: 'Frei Teste', phone: '5511900000001', upsell_offer_done: true }
   const base = { contexto: ctxCliente('Frei Teste'), vagasPorDuracao: (min: number) => (min <= 45 ? ['16:45'] : []), ai: { intent: 'book', reply: 'Vou ver.', updates: {} } }
   const r2 = await turno({ ...base, reservaErro: 'Horário indisponível', msg: 'Consigo corte de cabelo e sobrancelha', state: st })
-  checar('70b oferece o corte às 16:45 e a sobrancelha na hora', /16:45 o tempo dá para Corte de cabelo/.test(r2.reply) && /Sobrancelha Masculina o Ju vê na hora/.test(r2.reply) && r2.state?.pending_fit_choice?.naHora === true, r2.reply)
+  checar('70b oferece o corte às 16:45 e a sobrancelha na hora', /16:45, o espaço livre na agenda cabe um serviço só: Corte de cabelo/.test(r2.reply) && /Sobrancelha Masculina o Ju vê na hora/.test(r2.reply) && r2.state?.pending_fit_choice?.naHora === true, r2.reply)
   // v29.341.0 — caso Carlos (04/11): 'Horário fora do atendimento.' saía cru pro cliente
   const r2b = await turno({ ...base, reservaErro: 'Horário fora do atendimento.', msg: 'Consigo corte de cabelo e sobrancelha', state: st })
   checar('70b2 fora do atendimento: não manda o erro cru, explica e oferece o que cabe', !/fora do atendimento/i.test(r2b.reply) && /16:45/.test(r2b.reply), r2b.reply)
@@ -2710,6 +2710,75 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r6 = await turno({ msg: 'Gostaria de marcar um horário pra hj ou amanhã de manhã', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje, period: 'morning' } }, vagas: { [hoje]: ['23:30', '23:45'], [amanha]: ['09:10', '10:00'] } })
   checar('207f a conversa segue com horários', !r6.handoff && !/vou avisar/i.test(r6.reply), r6.reply)
   console.log('   207:', [r, r2, r3, r4, r5, r6].map((x) => x.reply).join('\n        --- '))
+}
+// 208. v29.433.0 — caso Carlos (21/12/2026, 20h40): o 10:45 foi OFERECIDO para corte (buraco de 40 min); ele pediu
+// raspar + barba e, ao repetir "10:45", ouviu "acabou de ser reservado por outro cliente". Ninguém tinha reservado:
+// o buraco só não cabia os dois serviços. A resposta tem que dizer isso, com as duas saídas.
+{
+  const vg = (min: number) => (min <= 45 ? ['10:45', '11:55'] : ['11:55'])
+  const st = { date: amanha, services: ['Raspar a cabeça + Barba Express'], servicos_escolhidos: ['Raspar a cabeça + Barba Express'], name: 'Carlos Teste' }
+  const hist = [{ role: 'assistant', content: 'Amanhã, no período da manhã, estes são todos os horários disponíveis: 10:45, 11:55. Qual você prefere?' }, { role: 'user', content: 'As 10:45' }]
+  const base = { history: hist, ai: { intent: 'book', reply: 'Vou ver.', updates: { time: '10:45' } }, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg }
+  const r = await turno({ msg: '10:45', state: st, ...base })
+  checar('208a não diz que outro cliente reservou', !/reservado por outro|já está ocupado/i.test(r.reply) && !reservou(r), r.reply)
+  checar('208b explica que o espaço cabe um serviço só e dá o horário dos dois', /cabe um serviço só/.test(r.reply) && /Raspar a cabeça/.test(r.reply) && /11:55/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: '10:45', state: { ...st, upsell_offer_done: true }, ...base, reservaErro: 'Horário indisponível' })
+  checar('208c reserva recusada pelo banco: mesma explicação', /cabe um serviço só/.test(r2.reply) && !/reservado por outro/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: '2', state: r.state, history: [...hist, { role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg })
+  const svc3 = r3.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args
+  checar('208d "2" reserva só o raspar às 10:45', svc3?.p_service_name === 'Raspar a cabeça' && svc3?.p_start_time === '10:45', svc3 || r3.reply)
+  const r4 = await turno({ msg: '10:45', state: r.state, history: [...hist, { role: 'assistant', content: r.reply }], ai: { intent: 'book', reply: 'Vou ver.', updates: { time: '10:45' } }, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg })
+  const svc4 = r4.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args
+  checar('208e "10:45" digitado depois da explicação reserva só o raspar', svc4?.p_service_name === 'Raspar a cabeça' && svc4?.p_start_time === '10:45', svc4 || r4.reply)
+  const r5 = await turno({ msg: '1', state: r.state, history: [...hist, { role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg })
+  const svc5 = r5.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args
+  checar('208f "1" reserva os dois às 11:55', svc5?.p_service_name === 'Raspar a cabeça + Barba Express' && svc5?.p_start_time === '11:55', svc5 || r5.reply)
+  console.log('   208:', [r, r2, r3, r4, r5].map((x) => x.reply).join('\n        --- '))
+}
+// 209. v29.433.0 — caso Jesse (22/12/2026, 07h47): áudio "não vou conseguir hoje, tem como você desmarcar pra mim, por
+// favor?", um horário só. Ouviu "é esse que você quer cancelar? Responda sim ou não" e o horário ficou preso até o
+// Juliano cancelar na mão. Pedido educado com "?" também é pedido: cancela e confirma, sem oferta.
+{
+  const fut = [{ id: 'bj', booking_date: hoje, start_time: '10:45:00', service_name: 'Raspar a cabeça + Barba Express', status: 'confirmed' }]
+  const msg = '🎙️ Fala Ju, bom dia, tudo bem meu amigo? Meu amigo, é o seguinte, apareceu um imprevisto, vou ter que ir antes pra outra cidade, cara. Não vou conseguir hoje, tem como você desmarcar pra mim, por favor? Peço desculpas aí. Tem um problema de família lá, vou agora'
+  const r = await turno({ msg, ai: { intent: 'cancel', reply: 'Quer cancelar?', updates: {} }, contexto: ctxCliente('Jesse Teste'), futuros: fut, cancelado: 'Raspar a cabeça + Barba Express', vagas: { [amanha]: ['09:00'] } })
+  checar('209a cancela direto, sem sim/não', cancelou(r) && !/sim ou não/i.test(r.reply), r.reply)
+  checar('209b confirma curto, sem oferecer horário', /cancelei/i.test(r.reply) && !/Quer já deixar outro/i.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Tem como desmarcar? qual a regra, tem multa?', ai: { intent: 'cancel', reply: 'Quer cancelar?', updates: {} }, contexto: ctxCliente('Jesse Teste'), futuros: fut })
+  checar('209c dúvida sobre regra de cancelamento não cancela sozinho', !cancelou(r2), r2.reply)
+  console.log('   209:', r.reply, '\n       ', r2.reply)
+}
+// 210. v29.433.0 — caso Vitor (22/12/2026, 08h49-08h54): reservou "Raspar a cabeça" num buraco de 40 min e depois
+// pediu raspar + cavanhaque + pigmentação. A JuIA perguntou "qual serviço no lugar?", trocou para SÓ a pigmentação
+// (perdeu o raspar), disse que "tirou a pigmentação pra não pagar em dobro" e acabou chamando o Juliano.
+{
+  const fut = [{ id: 'bv', booking_date: hoje, start_time: '10:45:00', end_time: '11:25:00', service_name: 'Raspar a cabeça', status: 'confirmed', duration_minutes: 40 }]
+  const vg = (min: number) => (min <= 45 ? ['10:45', '12:45', '15:00'] : ['12:45', '15:00'])
+  const msg = '🎙️ Então, eu quero raspar, fazer a barba, que é o cavanhaque, e a pigmentação.'
+  const r = await turno({ msg, state: { name: 'Vitor Teste', completed: true }, ai: { intent: 'change_service', reply: 'Vamos trocar.', updates: { services: ['Raspar a cabeça', 'Barba Express', 'Pigmentação de Barba'] } }, contexto: ctxCliente('Vitor Teste'), futuros: fut, vagasPorDuracao: vg, vagas: { [hoje]: ['12:45', '15:00'] } })
+  checar('210a não diz que a pigmentação é barba em dobro', !/pagar em dobro/.test(r.reply), r.reply)
+  checar('210b não pergunta "qual serviço no lugar" quando ele já disse os três', !/no lugar\?/.test(r.reply), r.reply)
+  const r2 = await turno({ msg: 'Sim', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, contexto: ctxCliente('Vitor Teste'), futuros: fut, vagasPorDuracao: vg, vagas: { [hoje]: ['12:45', '15:00'] }, rpcFalha: 'phone_change_booking_service' } as any)
+  checar('210c não cabe: explica o espaço de um serviço e oferece o horário em que cabe', /cabe um serviço só/.test(r2.reply) && /12:45/.test(r2.reply) && !r2.handoff, r2.reply)
+  console.log('   210:', r.reply, '\n        ---', r2.reply)
+}
+// 211. v29.433.0 — caso Carlos (21/12/2026, 20h38-20h43) e caso Caio (18/12, 14h07): "vou ver aqui e te aviso", "Então
+// deixe", "Ok" e "Eu vejo amanhã cedo e falo com você" receberam a MESMA lista de horários, três vezes. Quem adia ou
+// dispensa ouve "combinado", sem lista.
+{
+  const vg = (min: number) => (min <= 45 ? ['10:45', '11:55'] : ['11:55'])
+  const st = { date: amanha, period: 'morning', services: ['Raspar a cabeça + Barba Express'], name: 'Carlos Teste', pending_fit_choice: { time: '10:45', added: 'Barba Express', alt: '11:55', semOutroHorario: false } }
+  const ofertaFit = 'Amanhã às 10:45, o espaço livre na agenda cabe um serviço só: Raspar a cabeça. Duas opções:\n*1* — Raspar a cabeça + Barba Express às 11:55\n*2* — Só Raspar a cabeça às 10:45'
+  const ai = { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, period: 'morning' } }
+  const r = await turno({ msg: 'Tendi vou ver aqui e te aviso', state: st, history: [{ role: 'assistant', content: ofertaFit }], ai, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg })
+  checar('211a "vou ver aqui e te aviso" não repete a lista', !/11:55/.test(r.reply) && !reservou(r), r.reply)
+  const lista = 'Amanhã, no período da manhã, estes são todos os horários disponíveis para aproximadamente 65 minutos: 11:55. Qual você prefere?'
+  const r2 = await turno({ msg: 'Ok', state: { date: amanha, period: 'morning', services: ['Raspar a cabeça + Barba Express'], name: 'Carlos Teste' }, history: [{ role: 'assistant', content: 'Entendi. Vou ver com o Juliano se dá para te encaixar amanhã às 10:45; se der, te respondo por aqui.' }], ai, contexto: ctxCliente('Carlos Teste'), vagasPorDuracao: vg })
+  checar('211b "Ok" depois do "vou ver com o Juliano" não repete a lista', !/11:55/.test(r2.reply), r2.reply)
+  const r3 = await turno({ msg: 'Eu vejo amanhã cedo e falo com você, pois não sei como vai ser meu dia amanhã', state: { date: amanha, services: ['Corte de cabelo'], name: 'Caio Teste' }, history: [{ role: 'assistant', content: 'Amanhã, estes são os horários disponíveis: 08:00, 08:35, 16:15. Qual você prefere?' }], ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, period: 'morning' } }, contexto: ctxCliente('Caio Teste'), vagas: { [amanha]: ['08:00', '08:35'] } })
+  checar('211c "eu vejo amanhã cedo e falo com você" não repete a lista', !/08:00|08:35/.test(r3.reply), r3.reply)
+  console.log('   211:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+  void lista
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
