@@ -19,6 +19,7 @@ import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
 import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
+const TEXTO_AGENDA_CHEIA='No momento a agenda está cheia e não tenho horário para oferecer. Agradeço o contato.' // v29.436.0
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 // v29.403.0 (pedido do Juliano, 05/12/2026: segunda 07/12 e feriado de 08/12 abertos com o Dwight): dia aberto fora da
 // escala vem da tabela dias_extras (RPC dias_abertos_extra), carregada no início de cada conversa. Domingo/segunda só
@@ -2133,7 +2134,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // vem, e a regra de remarcar/cancelar com 24 h. Na primeira mensagem depois da falta, resposta fixa, uma vez só
  // (falta_avisada); se ele está bloqueado (só com Pix antecipado), a regra do Pix vai junto. O Juliano recebe push.
  // Texto em _shared? Não: só a JuIA fala isso, e o comprovante/regulamento não citam falta.
- const faltaPendente=verifiedPhone&&!pediuHumano?faltasRecentes.find((f:any)=>f&&f.id&&f.id!==state?.falta_avisada):null
+ // v29.436.0 — pedido do Juliano (22/12/2026): cliente marcado como "agenda cheia" não recebe oferta de horário.
+ // Resposta fixa e curta, sem lista de espera nem outro dia. Com reserva futura, segue o fluxo normal (cancelar,
+ // confirmar, avisar que está chegando); se tentar uma nova, o banco recusa e a resposta é a mesma.
+ let agendaCheia=false
+ if(verifiedPhone){try{const {data:ac}=await supabase.rpc('is_agenda_cheia',{p_phone:verifiedPhone,p_email:null});agendaCheia=ac===true}catch(e){console.error('[ju-ia-site] is_agenda_cheia',e)}}
+ const faltaPendente=verifiedPhone&&!pediuHumano&&!agendaCheia?faltasRecentes.find((f:any)=>f&&f.id&&f.id!==state?.falta_avisada):null
  // v29.340.0 — pedido do Juliano (04/11/2026, caso Lucas): o texto da política só sai a partir da 2ª falta do telefone
  // (phone_no_show_count conta o histórico todo). Na 1ª, a JuIA responde normalmente; o push pro Juliano sai igual e
  // a trava do "horário garantido" (mais abaixo) continua valendo, porque faltasRecentes segue preenchido.
@@ -2176,6 +2182,14 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
   const psF=Deno.env.get('PUSH_WEBHOOK_SECRET'),urlF=Deno.env.get('SUPABASE_URL')
   if(psF&&urlF)await fetch(`${urlF}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psF},body:JSON.stringify({custom:{title:'Cliente que faltou escreveu',body:`${String(context?.name||body?.whatsapp_name||verifiedPhone)} (falta ${formatDateBR(faltaPendente.booking_date)} às ${String(faltaPendente.start_time).slice(0,5)}): "${String(message).slice(0,120)}". A JuIA explicou a política de falta${bloqueadoF?' e o Pix antecipado':''}.`,url:'/admin-atendimento.html?app=1',tag:`falta-${faltaPendente.id}`}})}).catch(()=>{})
+ }
+ if(agendaCheia&&!pediuHumano&&!upcomingBookings.length&&!bookingsEmAndamento.length
+  &&(['book','availability'].includes(String(intent))||extractRequestedTime(message)||/\b(agend|marca|horario|vaga|encaix|disponi|atende|cort(e|ar)|barba)/.test(normalize(message)))){
+  chegadaTratada=true
+  reply=TEXTO_AGENDA_CHEIA
+  intent='other';handoff=false;actions=[]
+  next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+  for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
  }
  // v29.329.0 — mesmo caso, outro caminho: o Juliano ainda não marcou a falta e o horário de hoje começou há mais de
  // 15 min (passou da tolerância). "Tô indo / me atrasei / não peguei o ônibus" não pode ouvir "horário garantido":
@@ -6655,7 +6669,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     const {data:bookingId,error}=await supabase.rpc('create_public_booking_v15',{p_customer_name:next.name,p_customer_phone:phone,p_customer_email:next.email||null,p_service_name:chosen.map((s:any)=>s.name).join(' + '),p_service_price:price,p_duration_minutes:duration,p_booking_date:next.date,p_start_time:next.time,p_notes:next.pedido_na_hora?`Agendado pela JuIA no chat do site. Pediu também ${next.pedido_na_hora}: não coube no horário, avaliar na hora.`:'Agendado pela JuIA no chat do site',p_selected_products:selectedProducts,p_extend_close_minutes:verifiedPhone?60:0})
     const pedidoNaHora=next.pedido_na_hora?String(next.pedido_na_hora):'';next.pedido_na_hora=undefined
     if(error){
-     if(error.message.includes('cliente_bloqueado')){
+     if(error.message.includes('agenda_cheia')){reply=TEXTO_AGENDA_CHEIA;intent='other';handoff=false;actions=[];next.date=null;next.time=null;next.services=[]}
+     else if(error.message.includes('cliente_bloqueado')){
       // v29.53.0 (política padronizada, pedido do Juliano 20/08): 2 furos (no_show) ou
       // bloqueio manual = não agenda direto. A JuIA apresenta a política de pagamento
       // antecipado (termos aprovados pelo Juliano) e guarda o pedido; o "1" do cliente
@@ -7878,6 +7893,14 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // só a lista de serviços. Pedido de localização sempre leva a localização, e com o serviço ainda em aberto
  // a resposta diz que o agendamento não está concluído (regra em _shared/localizacao.ts, testada).
  if(!handoff)reply=comLocalizacao(normalize(String(message||'')),String(reply||''),Boolean(next.pending_service_pick&&next.time&&!next.completed))
+ // v29.436.0 — trava de saída da "agenda cheia": outro caminho (semana que vem, período, lista de espera) não pode
+ // oferecer horário por baixo da resposta fixa. Sem reserva dele, resposta com horário ou pergunta de agenda vira o texto.
+ if(agendaCheia&&!pediuHumano&&!upcomingBookings.length&&!bookingsEmAndamento.length&&!String(reply||'').includes(TEXTO_AGENDA_CHEIA)
+  &&/\d{1,2}:\d{2}|\d{1,2}h\b|lista de espera|(manh[ãa]|tarde) ou|qual (dia|hor[áa]rio|servi[çc]o)|sobrou vaga|consigo te atender/i.test(String(reply||''))){
+  reply=TEXTO_AGENDA_CHEIA;actions=[];intent='other'
+  next.date=null;next.time=null;next.period=null;next.services=[]
+  for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+ }
  // v29.212.0 (caso Nuno): quem assina o WhatsApp é o Juliano — "Obrigada" não sai.
  reply=falarNoMasculino(reply)
  // v29.102.0: ultimo passo antes de responder — tira emoji da resposta e dos botoes.

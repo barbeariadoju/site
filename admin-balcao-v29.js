@@ -74,6 +74,7 @@
     setDefaultDateTime();
     $('balcao-save').onclick = abrirPagamento;
     bindPagamentoModal();
+    await carregarProfissionais();
     await loadTodayLog();
   }
 
@@ -167,6 +168,52 @@
     setPayment('');
   }
 
+  // v29.436.0 (Juliano, 22/12/2026) — "Quem atendeu", igual ao Concluir da Agenda: é o que decide se o
+  // atendimento entra no fechamento do Dwight. Já vem marcado pela escala do horário (a mesma regra do
+  // banco); depois de um toque manual, a troca de data ou hora não mexe mais na escolha.
+  let profissionais = [];
+  let profEscolhido = null;
+  let profManual = false;
+  const profNome = (id) => { const p = profissionais.find(x => x.id === id); return p ? (p.display_name || p.name) : ''; };
+  function setProfissional(id) {
+    profEscolhido = id || null;
+    document.querySelectorAll('#balcao-prof-grid [data-prof-option]').forEach(b => {
+      const on = b.dataset.profOption === profEscolhido;
+      b.classList.toggle('is-selected', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  async function profissionalDaEscala() {
+    if (profManual || profissionais.length < 2) return;
+    const dia = $('balcao-date').value, hora = $('balcao-time').value;
+    if (!dia || !hora) return;
+    const { data, error } = await sb.rpc('professional_for_slot', { p_date: dia, p_time: hora });
+    // Resposta atrasada: não passa por cima de um toque nem de uma data/hora mais nova.
+    if (error || profManual || dia !== $('balcao-date').value || hora !== $('balcao-time').value) return;
+    if (profissionais.some(p => p.id === data)) setProfissional(data);
+  }
+  async function carregarProfissionais() {
+    const { data, error } = await sb.rpc('admin_list_professionals', { p_include_inactive: false });
+    // Sem a lista o campo não aparece e o banco decide pela escala, como sempre foi.
+    profissionais = !error && Array.isArray(data) ? data : [];
+    const varios = profissionais.length > 1;
+    $('balcao-prof-wrap').hidden = !varios;
+    if (!varios) return;
+    const grid = $('balcao-prof-grid');
+    grid.innerHTML = profissionais.map(p => `<button type="button" data-prof-option="${esc(p.id)}" aria-pressed="false">${esc(p.display_name || p.name)}</button>`).join('');
+    if (!grid.dataset.bound) {
+      grid.dataset.bound = '1';
+      grid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-prof-option]');
+        if (btn) { profManual = true; setProfissional(btn.dataset.profOption); }
+      });
+      $('balcao-date').addEventListener('change', profissionalDaEscala);
+      $('balcao-time').addEventListener('change', profissionalDaEscala);
+    }
+    setProfissional(profEscolhido);
+    await profissionalDaEscala();
+  }
+
   function updateTotal() {
     const itens = [...selectedServices(), ...selectedProducts()];
     $('balcao-total').textContent = money(itens.reduce((a, x) => a + x.price, 0));
@@ -185,6 +232,8 @@
       return `<li><span>${q > 1 ? `${q}× ` : ''}${esc(n)}</span><strong>${money((item?.price || 0) * q)}</strong></li>`;
     }).join('');
     $('balcao-pagar-cliente').textContent = $('balcao-name').value.trim();
+    $('balcao-pagar-prof').textContent = profEscolhido ? `Quem atendeu: ${profNome(profEscolhido)}` : '';
+    $('balcao-pagar-prof').hidden = !profEscolhido;
     $('balcao-pagar-itens').innerHTML = linhas;
     $('balcao-pagar-total').textContent = $('balcao-total').textContent;
     $('balcao-message').textContent = '';
@@ -269,7 +318,7 @@
     const box = $('balcao-today-list');
     const today = isoLocal(new Date());
     const { data, error } = await sb.from('bookings')
-      .select('id,customer_name,service_name,service_price,products_price,selected_products,start_time,payment_method,products_payment_method,payment_split')
+      .select('id,customer_name,service_name,service_price,products_price,selected_products,start_time,payment_method,products_payment_method,payment_split,professional_id')
       .eq('channel', 'balcao').eq('booking_date', today)
       .order('start_time', { ascending: true });
     if (error) { box.innerHTML = `${BDJ_UX.falha(error)}`; return; }
@@ -285,7 +334,7 @@
       const paymentTag = dividido ? [...new Set(x.payment_split.map(p => PAYMENT_LABELS[p.method] || p.method))].join(' + ') : hasSplit
         ? `${PAYMENT_LABELS[x.payment_method] || x.payment_method} + ${PAYMENT_LABELS[x.products_payment_method] || x.products_payment_method}`
         : (PAYMENT_LABELS[x.payment_method] || x.payment_method || '—');
-      return `<div class="balcao-log-row"><div><strong>${esc(x.customer_name)}</strong><small>${esc(x.service_name)}${esc(productsNote)} • ${money(Number(x.service_price || 0) + Number(x.products_price || 0))}</small></div><span class="balcao-log-tag">${(x.start_time || '').slice(0, 5)} · ${esc(paymentTag)}</span></div>`;
+      return `<div class="balcao-log-row"><div><strong>${esc(x.customer_name)}</strong><small>${esc(x.service_name)}${esc(productsNote)} • ${money(Number(x.service_price || 0) + Number(x.products_price || 0))}</small></div><span class="balcao-log-tag">${(x.start_time || '').slice(0, 5)} · ${esc(paymentTag)}${profNome(x.professional_id) ? ` · ${esc(profNome(x.professional_id))}` : ''}</span></div>`;
     }).join('');
   }
 
@@ -337,6 +386,7 @@
         p_selected_products: products.map(p => ({ name: p.name, price: p.price })),
         // v29.159.0 — caixinha no walk-in (pedido do Juliano, 09/09). Mesmo campo tip_amount
         // do "Concluir" da Agenda: fora do faturamento, sai no comprovante com agradecimento.
+        p_professional_id: profEscolhido,
         p_tip_amount: Math.max(0, Number(String($('balcao-tip').value).replace(',', '.'))) || 0,
       });
       if (error) { msgPagar.textContent = error.message; return; }
@@ -404,6 +454,8 @@
       renderCustomerTag(null);
       updateTotal();
       setDefaultDateTime();
+      profManual = false;
+      await profissionalDaEscala();
       await loadTodayLog();
     } finally {
       saveBtn.disabled = false; saveBtn.textContent = 'Confirmar';

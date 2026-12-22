@@ -106,6 +106,9 @@ Deno.serve(async(req:Request)=>{
     // v29.52.0 — cliente bloqueado por furo repetido (trigger bookings_block_guard):
     // mensagem neutra, sem expor o bloqueio; encaixe só na conversa com o Juliano.
     if(createError&&String(createError.message||'').includes('cliente_bloqueado')){await rastrearBarrado('bloqueado');return json({error:'Não foi possível concluir o agendamento online para este horário. Fale com a gente pelo WhatsApp que encontramos juntos um horário pra você.'},400)}
+    // v29.436.0 — cliente que o Juliano não quer mais atender (blocked_customers.agenda_cheia): ouve só que a
+    // agenda está cheia. Vai com status 200 porque a tela só mostra o texto de respostas 200 com "indisponível".
+    if(createError&&String(createError.message||'').includes('agenda_cheia'))return json({ok:false,error:'Horário indisponível: a agenda está cheia no momento.'})
     if(createError)return json({error:createError.message},400)
 
     const managementToken=token()

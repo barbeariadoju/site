@@ -71,6 +71,7 @@ type Cenario = {
   faltas?: any[] // phone_missed_bookings: no_show dos últimos 2 dias (v29.329.0)
   totalFaltas?: number // phone_no_show_count: todas as faltas do telefone (v29.340.0; padrão = faltas.length)
   bloqueado?: boolean // is_customer_blocked_v2
+  agendaCheia?: boolean // is_agenda_cheia (v29.436.0)
   buracos?: any[] // encaixes_possiveis: buracos da agenda onde um encaixe apertado caberia (v29.326.0)
   sinalCancel?: boolean // sinal_cancelamentos_ativo: dois últimos = falta/cancelamento em cima da hora
   sinalFixo?: boolean // sinal_fixo_ativo: sinal de 50% por decisão do Juliano (v29.381.0)
@@ -121,6 +122,7 @@ const turno = async (c: Cenario) => {
     phone_missed_bookings: () => c.faltas || [],
     phone_no_show_count: () => c.totalFaltas ?? (c.faltas || []).length,
     is_customer_blocked_v2: () => Boolean(c.bloqueado),
+    is_agenda_cheia: () => Boolean(c.agendaCheia),
     closing_rule: (a: any) => (c.fechamento?.[a.p_date] ? { latest_end: c.fechamento[a.p_date] + ':00' } : null),
   }
   const req = new Request('https://simulador.local/functions/v1/ju-ia-site', {
@@ -2831,6 +2833,25 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r = await turno({ msg: 'Marquei pelo link', history: [{ role: 'assistant', content: 'Você prefere de manhã, à tarde ou no final do dia?' }], state: { date: amanha, services: ['Corte + Barba Express'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} }, contexto: ctxCliente('Lucas Teste'), futuros: fut, vagas: { [amanha]: ['10:00'] } })
   checar('215a "Marquei pelo link" confirma a reserva, sem pergunta de período', /está marcado/.test(r.reply) && /08:45/.test(r.reply) && !/manhã, à tarde/.test(r.reply), r.reply)
   console.log('   215:', r.reply)
+}
+// 216. v29.436.0 — cliente marcado como "agenda cheia" (pedido do Juliano, 22/12/2026).
+{
+  const base = { agendaCheia: true, bloqueado: true, contexto: ctxCliente('Cliente Teste'), vagas: { [amanha]: ['10:00', '14:00'] } }
+  const cheia = (t: string) => /agenda está cheia/.test(t) && !/\d{1,2}:\d{2}|espera|Pix/.test(t)
+  const r = await turno({ ...base, msg: 'Quero marcar 2 cortes para amanhã', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, services: ['Corte de cabelo'] } } })
+  checar('216a pedido de horário: agenda cheia, sem oferta', cheia(r.reply), r.reply)
+  const r2 = await turno({ ...base, msg: 'E na semana que vem, tem vaga?', ai: { intent: 'other', reply: 'Tenho sim.', updates: {} } })
+  checar('216b insistência: mesma resposta', cheia(r2.reply), r2.reply)
+  const r3 = await turno({ ...base, msg: 'Pode ser às 10:00', state: { name: 'Cliente Teste', phone: '5511900000001', services: ['Corte de cabelo'], date: amanha, upsell_offer_done: true }, ai: { intent: 'book', reply: 'Certo.', updates: { time: '10:00' } } })
+  checar('216c escolheu horário: não reserva', cheia(r3.reply) && !r3.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15'), r3.reply)
+  const fut = [{ id: 'bc', booking_date: amanha, start_time: '18:10:00', duration_minutes: 40, service_name: 'Corte de cabelo', status: 'confirmed' }]
+  const r4 = await turno({ ...base, msg: 'Já marquei', futuros: fut, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('216d com reserva futura, a reserva continua reconhecida', /18:10/.test(r4.reply), r4.reply)
+  const r5 = await turno({ ...base, msg: 'Obrigado', ai: { intent: 'other', reply: 'Eu que agradeço.', updates: {} } })
+  checar('216e agradecimento não ouve agenda cheia', !/agenda está cheia/.test(r5.reply), r5.reply)
+  const r6 = await turno({ ...base, agendaCheia: false, bloqueado: false, msg: 'Quero marcar um corte para amanhã', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, services: ['Corte de cabelo'] } } })
+  checar('216f os outros clientes seguem recebendo horário', !/agenda está cheia/.test(r6.reply), r6.reply)
+  console.log('   216:', [r, r2, r3, r4, r5, r6].map((x) => x.reply).join('\n        --- '))
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

@@ -1,3 +1,21 @@
+## 29.436.0 — "Quem atendeu" no Balcão e modo "agenda cheia"
+
+- **Balcão: "Quem atendeu"** (pedido do Juliano, 22/12: "precisa ter um campo pra selecionar o barbeiro Juliano ou
+  Dwight pra poder contar pro fechamento dele"). Dois botões na tela, iguais aos do Concluir da Agenda; já vem marcado
+  pela escala do horário e a janela do pagamento repete o nome. Antes o barbeiro saía só do relógio
+  (`professional_for_slot`), sem aparecer nem poder ser trocado. A lista do dia mostra quem atendeu. A
+  `admin_register_walkin_visit` ganhou `p_professional_id` (opcional; sem ele vale a escala). Migração 249. Conferido no
+  banco com transação desfeita: corte de R$ 50 com o Dwight = cota de R$ 25; com o Juliano = nenhuma.
+- **Modo "agenda cheia"** (pedido do Juliano, 22/12): `blocked_customers.agenda_cheia`. O cliente marcado ouve só "a
+  agenda está cheia" no site, na JuIA e no totem, sem Pix antecipado nem lista de espera; o painel continua podendo agendar.
+  Separado do bloqueio comum, que promete horário mediante pagamento. O site mostra os horários antes de saber quem é
+  a pessoa, então a recusa só aparece ao confirmar. Migração 250, cenário 216. O nome fica só no banco (repo público).
+- Escala de hoje: Dwight desde as 13h30 (`escala_excecoes`).
+- **Achado, não corrigido:** `record_booking_shares` paga a cota de produto uma vez só quando o mesmo produto sai 2x na
+  mesma venda (índice único por reserva + produto).
+- Vitest 497 ok. Playwright 105 ok e 2 falhas (`booking-review`, `routes`), que passaram ao repetir os dois arquivos.
+  Simulador 523 ok, 3 falhas antigas (144).
+
 ## 29.435.0 — Sem aviso de quem atende; "marquei pelo link" (caso Lucas)
 
 - **Sem aviso do Dwight** (pedido do Juliano, 22/12: "não precisa mais avisar que é o Dwight que atende depois de

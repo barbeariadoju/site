@@ -197,6 +197,9 @@ Deno.serve(async (req: Request) => {
         } catch (expErr) { console.error('[senha-digital] expediente', expErr) }
         return json({ ok: false, motivo: 'sem_horario', error: texto }, 409)
       }
+      if (msg.includes('agenda_cheia')) { // v29.436.0
+        return json({ ok: false, motivo: 'sem_horario', error: 'A agenda está cheia no momento.' }, 409)
+      }
       if (msg.includes('cliente_bloqueado')) {
         return json({ error: 'Não foi possível gerar a senha por aqui. Fale com o Juliano no balcão.' }, 400)
       }
