@@ -414,3 +414,20 @@ describe('afirmaReserva (caso Marcio, 12/12/2026)', () => {
     'vou cancelar o horario que marquei hoje as 17h', 'hoje tenho que trabalhar ate as 18h', 'tenho horario livre hoje depois das 15h, consegue?',
   ])('não é afirmação de reserva: %s', (t) => expect(afirmaReserva(t)).toBeNull());
 });
+
+import { estacionandoCarro, clienteAtrasado, minutosDeAtraso } from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('estacionando e atrasado (caso Andre, 23/12)', () => {
+  it('vaga de carro não é vaga na agenda', () => {
+    for (const q of ['to procurando vaga', 'to procurando vaga\ndesculpe o atrasado', 'estou procurando uma vaga aqui', 'nao acho vaga', 'to estacionando', 'ja estacionei']) expect(estacionandoCarro(q), q).toBe(true);
+    for (const q of ['tem vaga hoje?', 'to procurando vaga pra corte', 'to procurando vaga de horario', 'procurando vaga pra amanha', 'onde posso estacionar?', 'nao tem vaga?']) expect(estacionandoCarro(q), q).toBe(false);
+  });
+  it('atraso do cliente', () => {
+    for (const q of ['desculpe o atrasado', 'desculpa a demora', 'vou me atrasar um pouco', 'to um pouco atrasado', 'vou atrasar 10 min', '5 minutos de atraso']) expect(clienteAtrasado(q), q).toBe(true);
+    for (const q of ['desculpa a demora em responder', 'desculpa a demora pra te responder', 'voces estao atrasados?', 'vou atrasar, da pra remarcar?', 'vou demorar quanto ai?', 'dois horarios um atras do outro']) expect(clienteAtrasado(q), q).toBe(false);
+  });
+  it('minutos anunciados', () => {
+    expect(minutosDeAtraso('vou atrasar uns 20 min')).toBe(20);
+    expect(minutosDeAtraso('vou atrasar meia hora')).toBe(30);
+    expect(minutosDeAtraso('desculpe o atraso')).toBe(0);
+  });
+});

@@ -1,3 +1,15 @@
+## 29.438.0 — Cliente atrasado procurando vaga de carro ouvia "agenda cheia" (caso Andre, 23/12)
+
+- Horário às 17:00; às 17h08, "To procurando vaga / Desculpe o atrasado". A JuIA respondeu "hoje a agenda já está cheia" e
+  gravou o cliente na lista de espera. A trava de atraso só valia depois de 15 min, a de chegada pulava quem falava em
+  atraso, e a "vaga" (de carro) virou pedido de horário. O Juliano corrigiu à mão.
+- Agora, com horário hoje, quem está estacionando ou se desculpando ouve "Imagina, sem problema. Pode estacionar com calma,
+  te espero aqui." Atraso grande (mais de 10 min anunciados ou 15 passados): agradece o aviso e chama o Juliano, sem prometer.
+- O texto de quem passou da tolerância começa agradecendo o aviso. Sem horário hoje, "vaga" continua sendo vaga na agenda.
+- Leitura em `_shared/leitura-cliente.ts` (`estacionandoCarro`, `clienteAtrasado`, `minutosDeAtraso`).
+- Vitest 503 ok. Simulador 548 ok (cenário 221) e 1 falha antiga (170c, igual na versão anterior). Playwright 106 ok e 1
+  falha em `routes`, repetida à parte.
+
 ## 29.437.0 — O cliente que já tem reserva: dúvida, "tem antes?", segunda pessoa e troca de serviço (22-23/12)
 
 Revisão da JuIA de 22/12 (dia inteiro) e 23/12 até as 9h. Os erros tinham a mesma raiz: o cliente falava da reserva que

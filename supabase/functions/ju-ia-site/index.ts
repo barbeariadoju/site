@@ -14,7 +14,7 @@ import { semEmoji } from '../_shared/sem-emoji.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
-import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
+import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
@@ -2195,6 +2195,35 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
  }
+ // v29.438.0 — caso Andre (23/12/2026, 17h08): horário das 17:00, "To procurando vaga / Desculpe o atrasado". Com 8 min
+ // não era o atraso grande (abaixo) e a trava de chegada pula quem fala em atraso: caiu na agenda, "vaga" virou pedido de
+ // horário e ele ouviu "a agenda já está cheia, deixei seu nome na lista de espera". Quem tem horário hoje e está
+ // estacionando ou se desculpando ouve acolhimento, nunca agenda. Atraso grande: agradece e o Juliano decide.
+ if(!chegadaTratada&&!pediuHumano&&verifiedPhone){
+  const qA=normalize(message)
+  const carro=estacionandoCarro(qA),atrasoA=clienteAtrasado(qA)
+  if((carro||atrasoA)&&!servicoDispensado(qA)){
+   const [hA,mA]=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':').map(Number)
+   const passouMin=(b:any)=>{const [h,m]=String(b?.start_time||'').split(':').map(Number);return hA*60+mA-(h*60+m)}
+   const bA=[...bookingsEmAndamento,...upcomingBookings].find((b:any)=>b&&b.booking_date===today()&&passouMin(b)>=-180)
+   if(bA){
+    const passou=passouMin(bA),anunciado=minutosDeAtraso(qA)
+    const nomeA=primeiroNome(context?.name,'')
+    const grande=passou>15||anunciado>10
+    // Atraso grande sem estar estacionando e com o horário já passado segue na regra de baixo.
+    if(carro||!grande||passou<=15){
+     chegadaTratada=true
+     reply=!grande
+      ?(carro?`Imagina${nomeA?`, ${nomeA}`:''}, sem problema. Pode estacionar com calma, te espero aqui.`:`Imagina${nomeA?`, ${nomeA}`:''}, sem problema. Pode vir com calma, te espero.`)
+      :carro?`Obrigado por avisar${nomeA?`, ${nomeA}`:''}. Pode estacionar com calma, já estou avisando o Juliano que você está por perto.`
+      :`Obrigado por avisar${nomeA?`, ${nomeA}`:''}, imprevistos acontecem. Vou falar com o Juliano para ver a melhor forma de te atender e te respondo por aqui.`
+     intent=grande?'handoff':'other';handoff=grande;actions=[]
+     next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+     for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+    }
+   }
+  }
+ }
  // v29.329.0 — mesmo caso, outro caminho: o Juliano ainda não marcou a falta e o horário de hoje começou há mais de
  // 15 min (passou da tolerância). "Tô indo / me atrasei / não peguei o ônibus" não pode ouvir "horário garantido":
  // a JuIA diz que o horário já passou da tolerância e passa ao Juliano, que decide se ainda atende.
@@ -2205,7 +2234,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   if(atrasado&&falaDeIr){
    chegadaTratada=true
    const horaA=String(atrasado.start_time).slice(0,5)
-   reply=`Seu horário de hoje era às ${horaA} e já passou da tolerância de 10 minutos. Vou falar com o Juliano para ver se ainda dá para te atender hoje e te respondo por aqui.`
+   const nomeAt=primeiroNome(context?.name,'')
+   reply=`Obrigado por avisar${nomeAt?`, ${nomeAt}`:''}. Seu horário de hoje era às ${horaA} e já passou da tolerância de 10 minutos. Vou falar com o Juliano para ver se ainda dá para te atender hoje e te respondo por aqui.`
    intent='handoff';handoff=true;actions=[]
    next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}

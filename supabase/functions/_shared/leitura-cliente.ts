@@ -478,3 +478,29 @@ export const retornoDoAtendimento = (q: string): boolean => {
 }
 export const negaPedidoDeHorario = (q: string): boolean =>
   /\b(nao|n)\s+(agendei|marquei|pedi|quero|to querendo|estou querendo)\s+(nada|horario|agendar|marcar|nenhum)\b|\bso (mandei|enviei|queria mandar|queria contar|passei pra)\b[^?]{0,25}\b(feedback|foto|retorno|mostrar|contar|agradecer)\b|\bnao (e|eh) (pra|para) (agendar|marcar)\b/.test(String(q || ''))
+
+// ---------------------------------------------------------------------------------------------
+// v29.438.0 — caso Andre (23/12/2026, 17h08): horário das 17:00, "To procurando vaga / Desculpe o atrasado" e ouviu "hoje
+// a agenda já está cheia. Deixei seu nome na lista de espera". A "vaga" era de carro. Só valem para quem tem horário hoje
+// (quem chama confere). Recebem texto já normalizado (minúsculo, sem acento).
+// ---------------------------------------------------------------------------------------------
+const pedeOutraCoisa = (t: string): boolean =>
+  /\b(cancel\w*|desmarc\w*|remarc\w*|reagend\w*|amanha|outro (dia|horario)|nao (vou|consigo|posso|da pra|da para) (mais )?(ir|chegar|vir|comparecer)|nao vou mais)\b/.test(t)
+export const estacionandoCarro = (q: string): boolean => {
+  const t = String(q || '')
+  if (pedeOutraCoisa(t) || /\bonde\b|\bvaga (de|pra|para|as|no|na) (horario|cort\w*|barb\w*|hoje|\d)|\b(horario|encaixe)\b/.test(t)) return false
+  return /\b(procurando|procurar|buscando|cacando|achando|achar|encontrar|esperando|sem|nao (acho|achei|tem|encontro))\s+(por\s+)?(uma\s+)?vagas?\b(?![^.!?\n]*\?)|\bestacion(ando|ei)\b|\b(vou|to|estou|tentando|so) (so )?estacionar\b/.test(t)
+}
+export const clienteAtrasado = (q: string): boolean => {
+  const t = String(q || '')
+  if (pedeOutraCoisa(t) || /\bquanto\b|\bdemora (em|pra|para|de|a) (te |lhe |vos )?(respo\w+|retorn\w+|resposta)/.test(t)) return false
+  return /\b(desculp\w*|perdao|foi mal)\b[^.!?\n]{0,25}\b(atras\w+|demora)\b|\b(vou|to|tou|estou|irei|me|vamos|estamos)\s+(\w+\s+){0,2}(atras\w+|demorar)\b|\bmin\w*\s+(de\s+)?atras\w+|^(um pouco |pouco )?atrasad(o|inho)\b/.test(t)
+}
+// Minutos de atraso anunciados ("vou atrasar uns 20 min"); 0 se não disse.
+export const minutosDeAtraso = (q: string): number => {
+  const t = String(q || '')
+  if (/\bmeia hora\b/.test(t)) return 30
+  if (/\b(uma|1) hora\b/.test(t)) return 60
+  const m = t.match(/\b(\d{1,3})\s*(?:a \d{1,3}\s*)?min/)
+  return m ? Number(m[1]) : 0
+}

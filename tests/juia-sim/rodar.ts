@@ -2925,5 +2925,22 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('220f dúvida técnica vai para o Juliano', r6.handoff === true && /Quem avalia isso é o Juliano/.test(r6.reply), r6.reply)
   console.log('   220:', [r, r2, r3, r4, r5, r6].map((x) => x.reply).join('\n        --- '))
 }
+// 221. v29.438.0 — caso Andre (23/12/2026, 17h08): 8 min atrasado, "To procurando vaga / Desculpe o atrasado" ouviu "agenda cheia".
+{
+  const hhmm = (min: number) => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); const t = Math.max(0, h * 60 + m - min); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00` }
+  const base = (min: number) => ({ contexto: ctxCliente('Andre Teste'), vagas: {}, state: { completed: true }, emAndamento: [{ id: 'ba', booking_date: hoje, start_time: hhmm(min), duration_minutes: 80, service_name: 'Corte + Barba na navalha com toalha quente', status: 'confirmed' }], ai: { intent: 'availability', reply: 'Imagina, sem problema.', updates: { date: hoje, asap: true } } })
+  const semAgenda = (x: any) => !/agenda|lista de espera|cheia|tenho vaga|sábado/i.test(x.reply) && !x.chamadas.some((k: any) => /waitlist/.test(String(k.alvo)))
+  const r = await turno({ ...base(8), msg: 'To procurando vaga\nDesculpe o atrasado' })
+  checar('221a estacionando: acolhe, sem falar de agenda', semAgenda(r) && /Imagina.*sem problema/.test(r.reply) && /estacionar com calma/.test(r.reply) && !r.handoff, r.reply)
+  const r2 = await turno({ ...base(8), msg: 'Desculpe o atrasado' })
+  checar('221b só a desculpa: acolhe', semAgenda(r2) && /vir com calma/.test(r2.reply), r2.reply)
+  const r3 = await turno({ ...base(25), msg: 'To procurando vaga, desculpa o atraso' })
+  checar('221c atraso grande estacionando: gentil e avisa o Juliano', semAgenda(r3) && r3.handoff === true && /Obrigado por avisar/.test(r3.reply), r3.reply)
+  const r4 = await turno({ ...base(0), msg: 'Vou atrasar uns 20 minutos' })
+  checar('221d anuncia 20 min: agradece e chama o Juliano', semAgenda(r4) && r4.handoff === true && /Obrigado por avisar/.test(r4.reply), r4.reply)
+  const r5 = await turno({ msg: 'To procurando vaga', contexto: ctxCliente('Andre Teste'), vagas: { [amanha]: ['10:00'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('221e sem horário hoje: segue como pedido de agenda', !/estacionar/.test(r5.reply), r5.reply)
+  console.log('   221:', [r, r2, r3, r4, r5].map((x) => x.reply).join('\n        --- '))
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
