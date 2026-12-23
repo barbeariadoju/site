@@ -95,3 +95,15 @@ describe('montarMensagemReativacao com venda de produtos', () => {
     }
   })
 })
+
+// v29.437.0 — "do seu último barba express" (22/12/2026).
+describe('concordância do serviço no lembrete', () => {
+  it('serviço feminino leva "da sua última"', () => {
+    const msg = (servico, stage) => montarMensagemReativacao({ nome: 'Teste', servico, dias: 30, stage });
+    expect(msg('barba express', 1)).toContain('da sua última barba express');
+    expect(msg('barba express', 3)).toContain('desde a sua última barba express');
+    expect(msg('luzes', 1)).toContain('das suas últimas luzes');
+    expect(msg('corte de cabelo', 1)).toContain('do seu último corte de cabelo');
+    expect(msg('corte de cabelo', 3)).toContain('desde o seu último corte de cabelo');
+  });
+});

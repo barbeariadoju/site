@@ -219,7 +219,7 @@ const PARENTE = '(namorad[oa]|marido|espos[oa]|companheir[oa]|noiv[oa]|filh[oa]|
 export const horarioParaOutraPessoa = (q: string): boolean => {
   const t = String(q || '')
   if (/\b(eu e (o |a )?(meu|minha)|pra mim e|para mim e|nos dois|nos tres|eu tambem|e pra mim|e para mim|a gente)\b/.test(t)) return false
-  return new RegExp(`\\b(pro|pra|para o|para a|para|do|da|e o|e a|e pro|e pra)\\s+(meu|minha)\\s+${PARENTE}\\b|\\b(pro|pra|para)\\s+(ele|ela)\\b|\\bnao (e|eh) (pra|para) mim\\b|\\b(o corte|o horario|a reserva) (e|eh) (do|da|pro|pra) (meu|minha)\\s+${PARENTE}\\b`).test(t)
+  return new RegExp(`\\b(pro|pra|para o|para a|para|do|da|e o|e a|e pro|e pra)\\s+(meu|minha)\\s+${PARENTE}\\b|\\b(pro|pra|para)\\s+(ele|ela)\\b|\\b(pra|para)\\s+(uma\\s+)?outra pessoa\\b|\\bnao (e|eh) (pra|para) mim\\b|\\b(o corte|o horario|a reserva) (e|eh) (do|da|pro|pra) (meu|minha)\\s+${PARENTE}\\b`).test(t)
 }
 
 // ---------------------------------------------------------------------------------------------

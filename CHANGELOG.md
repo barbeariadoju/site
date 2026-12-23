@@ -1,3 +1,26 @@
+## 29.437.0 — O cliente que já tem reserva: dúvida, "tem antes?", segunda pessoa e troca de serviço (22-23/12)
+
+Revisão da JuIA de 22/12 (dia inteiro) e 23/12 até as 9h. Os erros tinham a mesma raiz: o cliente falava da reserva que
+já tinha, e a resposta vinha do fluxo de marcar outra. Bloco novo `fixo37` no `ju-ia-site`, antes dos fluxos de agenda.
+
+- **Dúvida não é confirmação** (áudio, 22/12, 12h33): "a gente ia colocar dia 24 e agora tá confirmando pra amanhã, não
+  sei se deu certo a mudança" ouviu "Confirmado! Te esperamos amanhã às 08:30", porque o "certo" de "deu certo" contava
+  como aceite. `duvidaDeMudanca` (em `confirmacao-presenca.ts`) devolve a mensagem para a JuIA, que diz o que está na
+  agenda, oferece horário no dia citado e avisa o Juliano.
+- **"Tem algum horário vago antes?"** (Vinícius, 22/12, 16h30, marcado hoje às 18:50) levou três perguntas e terminou em
+  "hoje não tenho mais vaga, só amanhã". Agora responde de uma vez: o horário que há antes, ou que não há e o dele segue.
+- **Segunda pessoa junto** (João, 23/12, 08h31: "encaixar o meu irmão junto comigo amanhã"): propõe incluir o segundo
+  corte na mesma reserva, como o Juliano fez à mão, se o tempo couber; se não couber, chama o Juliano. São duas pessoas,
+  então dois cortes não ferem a regra das famílias. E "é para outra pessoa" nunca mais pergunta se muda ou cancela o dele.
+- **Troca que tirou um serviço** (Emerson, 22/12, 11h36-11h41): corte + alisamento já gravados; o segundo "Sim", o "Esse"
+  e o texto do Juliano copiado de volta abriram novas trocas, e a reserva acabou só com o alisamento. Citar um serviço que
+  já está na reserva não tira o outro (só com "só/sem/tirar"); "sim" repetido e texto nosso devolvido só repetem como ficou.
+- **"Não entendi" no meio da troca** e **"nesse tamanho dá?"** (dúvida técnica) vão para o Juliano, com a reserva escrita.
+- Lembrete de 30 dias: "do seu último barba express" virou "da sua última barba express".
+- **Acerto do Dwight:** caixinha de R$ 10,00 recebida no débito (+10,00) e a Coca que ele pegou (−5,89, preço de parceiro).
+- Decidido contra: responder sozinha se o alisamento serve para o cabelo do cliente. Isso é avaliação do Juliano.
+- Simulador 544 ok (cenários 217 a 220). Vitest 500 ok. Playwright 106 ok e 1 falha instável (`routes`), que passou ao repetir.
+
 ## 29.436.0 — "Quem atendeu" no Balcão e modo "agenda cheia"
 
 - **Balcão: "Quem atendeu"** (pedido do Juliano, 22/12: "precisa ter um campo pra selecionar o barbeiro Juliano ou

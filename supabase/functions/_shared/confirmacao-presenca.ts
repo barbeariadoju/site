@@ -97,6 +97,16 @@ export const presencaPositiva = (t: string): boolean => {
   return false
 }
 
+// v29.437.0 — caso do áudio de 22/12/2026 (12h33): "Fiquei na dúvida, porque a gente ia colocar dia 24 e agora tá
+// confirmando pra amanhã. Eu não sei se deu certo a mudança" levou "Confirmado! Te esperamos amanhã às 08:30" — o
+// "certo" de "deu certo" contava como aceite. Quem duvida se a mudança foi feita não confirma presença: devolve null e a
+// JuIA responde qual horário está na agenda.
+export const duvidaDeMudanca = (t: string): boolean =>
+  /\b(nao sei|sera que|fiquei na duvida|estou na duvida|to na duvida|tou na duvida)\b.{0,160}\b(mudanca|mudou|mudaram|trocou|troca|deu certo)\b/.test(t) ||
+  /\bdeu certo (a|essa|aquela) (mudanca|troca|remarcacao)\b/.test(t) ||
+  /\ba gente (ia|tinha) (colocar|colocado|marcar|marcado|passar|passado|mudar|mudado|deixar|deixado)\b/.test(t) ||
+  /\bnao (era|tinha ficado|ficou|ia ser) (pra |para |no )?(dia \d|segunda|terca|quarta|quinta|sexta|sabado|amanha|hoje)/.test(t)
+
 // `dia` = quando é o horário reservado. "Vou amanhã" sobre horário de HOJE não é confirmação.
 export const lerRespostaConfirmacao = (normalizedReply: string, dia?: 'hoje' | 'amanha'): AcaoConfirmacao => {
   const t = normalizedReply.trim()
@@ -104,6 +114,7 @@ export const lerRespostaConfirmacao = (normalizedReply: string, dia?: 'hoje' | '
   if (n === '1') return 'confirm'
   if (n === '2') return 'reschedule'
   if (n === '3') return 'decline'
+  if (duvidaDeMudanca(t)) return null
   // v29.336.0 — caso Vanessa (03/11/2026): "O cabelo está curto ainda" respondendo ao lembrete levou o 1/2/3 de novo.
   // Cabelo curto / esperar crescer é não vir no horário marcado: segue como remarcar (e o "vou ver" seguinte libera).
   if (/\b(cabelo|barba)\b.{0,25}\b(esta|ta)\b.{0,10}\bcurt[oa]\b|\b(ainda )?(esta|ta) curt[oa]\b|esperar (um pouco )?(mais )?(o cabelo |a barba )?crescer/.test(t)) return 'reschedule'

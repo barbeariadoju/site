@@ -13,7 +13,7 @@ import { localizacaoNoSilencio } from '../_shared/localizacao.ts'
 import { candidatosRetorno, horarioMaisProximo, diaDaSemana, diasFracosPrimeiro } from '../_shared/dias-fracos.ts'
 // v29.195.1 — resposta ao pedido de confirmação de presença (caso Sr. Magno): número na frente
 // decide; negação sobre serviço não cancela; serviço tirado na mesma frase é ajustado na reserva.
-import { lerRespostaConfirmacao, servicosNegados } from '../_shared/confirmacao-presenca.ts'
+import { duvidaDeMudanca, lerRespostaConfirmacao, servicosNegados } from '../_shared/confirmacao-presenca.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } })
@@ -1341,7 +1341,7 @@ Deno.serve(async (request: Request) => {
           // v29.428.0 — caso Marcelo (18/12/2026, 08h31): "tem alguma vaga hoje as 17:30?" levou o 1/2/3 de volta. Pedido de
           // vaga ou horário é pedido, não resposta torta ao lembrete: desce pra JuIA.
           const pedeVaga = /\b(vagas?|encaixe)\b|\b(tem|teria|tera|consegue|da pra|daria)\b.{0,25}\b(horarios?|hora|hoje|hj|amanha)\b/.test(trimmedNormalized)
-          const ambiguousShortReply = trimmedNormalized.length <= 40 && !pedeVaga
+          const ambiguousShortReply = trimmedNormalized.length <= 40 && !pedeVaga && !duvidaDeMudanca(trimmedNormalized)
           // v28.59.0 — menu numérico (1 confirmo / 2 remarcar / 3 cancelar), sugestão do
           // Juliano (caso Graziela). Números exatos seguem o mesmo padrão da pesquisa de
           // satisfação (^N com pontuação opcional); as palavras continuam valendo por

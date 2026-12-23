@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { numeroNaFrente, negacaoDeServico, lerRespostaConfirmacao, servicosNegados } from '../../supabase/functions/_shared/confirmacao-presenca.ts';
+import { numeroNaFrente, negacaoDeServico, lerRespostaConfirmacao, servicosNegados, duvidaDeMudanca } from '../../supabase/functions/_shared/confirmacao-presenca.ts';
 
 // v29.195.1 — caso Sr. Magno (16/09/2026, 15h09). Textos como o webhook entrega: normalizados.
 const MAGNO = '1.  mas qto o cabelo so  vou cortar nao vou pintar  depilacao nas orelhas e depilacao nasal  ok podemos fazer';
@@ -132,5 +132,22 @@ describe('cabelo curto ao lembrete = remarcar', () => {
   it('não muda o resto', () => {
     expect(lerRespostaConfirmacao('1', 'amanha')).toBe('confirm');
     expect(lerRespostaConfirmacao('quero o cabelo bem curto', 'amanha')).not.toBe('reschedule');
+  });
+});
+
+// v29.437.0 — áudio de 22/12/2026 (12h33): a dúvida sobre a mudança de dia virou "Confirmado!".
+describe('dúvida se a mudança de dia foi feita não é confirmação', () => {
+  const audio = 'fala, ju. fiquei na duvida aqui, cara, porque a gente ia colocar dia 24 e agora ta confirmando pra amanha. eu nao sei se deu certo a mudanca. depois da uma olhada e ce me fala.';
+  it('o áudio e variações descem para a JuIA', () => {
+    for (const t of [audio, 'a gente ia marcar pra quinta', 'sera que mudou o dia?', 'nao era pra quinta?', 'deu certo a mudanca?']) {
+      expect(duvidaDeMudanca(t)).toBe(true);
+      expect(lerRespostaConfirmacao(t, 'amanha')).toBeNull();
+    }
+  });
+  it('confirmação, cancelamento e remarcação seguem iguais', () => {
+    for (const t of ['certo', 'sim, deu certo', 'ok', 'sim, confirmo']) expect(lerRespostaConfirmacao(t, 'amanha')).toBe('confirm');
+    expect(lerRespostaConfirmacao('nao vou conseguir ir', 'amanha')).toBe('decline');
+    expect(lerRespostaConfirmacao('nao sei se consigo, quero remarcar', 'amanha')).toBe('reschedule');
+    expect(lerRespostaConfirmacao('1 mas nao sei se mudou', 'amanha')).toBe('confirm');
   });
 });

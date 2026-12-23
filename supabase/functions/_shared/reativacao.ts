@@ -30,13 +30,16 @@ export function montarMensagemReativacao(opts: { nome?: string; servico: string;
   const bruto = String(opts.servico || '').trim()
   const ehProduto = /venda|produto/i.test(bruto)
   const servico = ehProduto ? '' : (bruto || 'atendimento')
-  const desde = ehProduto ? 'da sua última visita' : `do seu último ${servico}`
+  // v29.437.0: "do seu último barba express" (22/12/2026). Barba, depilação, sobrancelha… são femininos.
+  const fem = /^(barba|barboterapia|depila|sobrancelha|pigmenta|luzes|hidrata|lavagem|reconstru)/i.test(servico)
+  const ultimo = fem ? (/^luzes/i.test(servico) ? 'suas últimas' : 'sua última') : 'seu último'
+  const desde = ehProduto ? 'da sua última visita' : `${fem ? (/^luzes/i.test(servico) ? 'das' : 'da') : 'do'} ${ultimo} ${servico}`
   const tempo = tempoDesde(Number(opts.dias) || 0)
   const saud = `Olá${nome ? `, ${nome}` : ''}. `
   const stage = Number(opts.stage) || 1
   if (stage <= 1) return `${saud}Aqui é da Barbearia do Ju. Já faz ${tempo} ${desde}${ehProduto ? '' : ' com o Juliano'}. Quando quiser marcar o próximo, é só responder aqui com o dia ou agendar em ${LINK_AGENDAR}`
   if (stage === 2) return `${saud}Aqui é da Barbearia do Ju, passando só para lembrar: já faz ${tempo} ${desde}. Se quiser marcar, responda aqui com o dia ou agende em ${LINK_AGENDAR}`
-  return `${saud}Só um lembrete da Barbearia do Ju: já faz ${tempo} ${ehProduto ? 'desde a sua última visita' : `desde o seu último ${servico}`}. Quando quiser, é só responder com o dia ou agendar em ${LINK_AGENDAR}`
+  return `${saud}Só um lembrete da Barbearia do Ju: já faz ${tempo} ${ehProduto ? 'desde a sua última visita' : `desde ${fem ? (/^luzes/i.test(servico) ? 'as' : 'a') : 'o'} ${ultimo} ${servico}`}. Quando quiser, é só responder com o dia ou agendar em ${LINK_AGENDAR}`
 }
 
 // v29.248.0 — Lembrete para quem agendou e cancelou (ou faltou) sem nunca ter vindo

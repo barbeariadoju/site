@@ -18,6 +18,7 @@ import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomend
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
+import { duvidaDeMudanca } from '../_shared/confirmacao-presenca.ts'
 import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
 const TEXTO_AGENDA_CHEIA='No momento a agenda está cheia e não tenho horário para oferecer. Agradeço o contato.' // v29.436.0
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
@@ -1933,6 +1934,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    notaOutraPessoa=parenteO?`Certo, o horário é para ${parenteO[1]==='minha'?'a sua':'o seu'} ${nomeParente}. `:'Certo, o horário é para outra pessoa. '
   }
   next.other_person=true
+  // v29.437.0 (caso João, 23/12/2026, 08h33): "9h40, porém é para outra pessoa" ouviu "quer mudar o seu ou cancelar?".
+  // Horário para outra pessoa nunca mexe na reserva de quem está falando.
+  if(upcomingBookings.length)next.keep_both_bookings=true
   // v29.365.0 — caso João (17/11/2026, 14h03): "As 15h40" foi um turno e "Seria para o meu irmão, tudo bem?" outro. No
   // segundo, o estado já tinha o nome DELE (do primeiro turno), então a pergunta do nome não saiu pelo código; o modelo
   // perguntou por conta própria, sem marcar a pergunta no estado, e o nome do irmão virou "Se quiser marcar um
@@ -2237,6 +2241,117 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
    const psD=Deno.env.get('PUSH_WEBHOOK_SECRET'),urlD=Deno.env.get('SUPABASE_URL')
    if(psD&&urlD)await fetch(`${urlD}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psD},body:JSON.stringify({custom:{title:atrasoD?'Cliente vai atrasar e tirou um serviço':'Cliente tirou um serviço de hoje',body:`${String(context?.name||body?.whatsapp_name||verifiedPhone)} (${String(deHojeD.start_time).slice(0,5)}, ${deHojeD.service_name}): sem ${oQue}. "${String(message).slice(0,120)}"`,url:'/admin-agenda.html?app=1',tag:`dispensa-${deHojeD.id}`}})}).catch(()=>{})
+  }
+ }
+ // v29.437.0 — revisão das conversas de 22 e 23/12/2026. Cinco situações em que o cliente JÁ tem reserva e a resposta
+ // certa é sobre ela; todas caíam em outro fluxo.
+ // fixo37: a resposta é reposta no fim da função, porque o fluxo de agenda reescreve o texto quando sobra dia no estado.
+ let fixo37:any=null
+ if(!pediuHumano&&!chegadaTratada&&verifiedPhone&&upcomingBookings.length){
+  const q37=normalize(message).trim()
+  const hist37=(Array.isArray(body.history)?body.history:[]).filter((h:any)=>h&&h.role==='assistant').map((h:any)=>String(h.content||''))
+  const ultima37=hist37.length?hist37[hist37.length-1]:''
+  const b37:any=upcomingBookings[0]
+  const dia37=String(b37.booking_date).slice(0,10),hora37=String(b37.start_time||'').slice(0,5)
+  const nome37=primeiroNome(context?.name,'')
+  const preco37=Number(b37.service_price)>0?` (${money(Number(b37.service_price))})`:''
+  const reserva37=`${emDia(dia37)} às ${hora37}, ${b37.service_name}${preco37}`
+  const mudando37=/\b(cancel|desmarc|remarc)/.test(q37)
+  const fecha37=(texto:string,chama=false,estado:any={},botoes:any[]=[])=>{
+   fixo37={reply:texto,intent:chama?'handoff':'other',handoff:chama,actions:botoes,estado}
+   chegadaTratada=true;reply=texto;intent=chama?'handoff':'other';handoff=chama;actions=[]
+   next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+  }
+  const push37=async(title:string,tag:string)=>{
+   const ps=Deno.env.get('PUSH_WEBHOOK_SECRET')?.trim()
+   if(ps)await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':ps},body:JSON.stringify({custom:{title,body:`${String(context?.name||next.name||'Cliente')}: "${String(message).slice(0,140)}"`,url:'/admin-agenda.html?app=1',tag:`${tag}-${verifiedPhone}`}})}).catch(()=>{})
+  }
+  const livres37=async(dia:string,dur:number,horaFixa='')=>{
+   const {data}=await supabase.rpc('get_available_slots_excluding',{p_date:dia,p_duration_minutes:dur,p_exclude_booking_id:b37.id})
+   return (Array.isArray(data)?data:[]).map((x:any)=>String(x.slot_time).slice(0,5)).filter((h:string)=>h!==horaFixa)
+  }
+  const dur37=Number(b37.duration_minutes)||40
+  const trocaAberta37=Boolean(next.pending_change_service_new_name)
+  const falouDaTroca37=/Troquei o serviço|trocar o serviço|Qual serviço você quer no lugar|Já está reservado|passa a ser/.test(ultima37)
+  // 1) Dúvida se a mudança de dia deu certo (áudio de 22/12, 12h33): diz o que está na agenda e oferece o dia citado.
+  if(duvidaDeMudanca(q37)){
+   const nDia=Number(q37.match(/\bdia (\d{1,2})\b/)?.[1]||0)
+   let alvo=''
+   if(nDia)for(let i=0;i<31&&!alvo;i++){const d=addDaysISO(today(),i);if(Number(d.slice(8,10))===nDia)alvo=d}
+   if(!alvo)alvo=diasCitados(message).find((d:string)=>d!==dia37)||''
+   const jaNoAlvo:any=alvo?upcomingBookings.find((b:any)=>String(b.booking_date).slice(0,10)===alvo):null
+   const abre=nome37?`${nome37}, `:''
+   if(jaNoAlvo&&alvo!==dia37){
+    fecha37(`${abre}na agenda estão os dois: ${reserva37}; e ${emDia(alvo)} às ${String(jaNoAlvo.start_time).slice(0,5)}, ${jaNoAlvo.service_name}. Qual deles você quer manter? Já avisei o Juliano para acertar com você.`,true)
+   }else if(jaNoAlvo||!alvo){
+    fecha37(`${abre}o que está na agenda é ${reserva37}. Se não for isso que vocês combinaram, me diz o dia e o horário que eu mudo.`,false,{pending_reschedule_booking_id:b37.id})
+   }else{
+    let vagas37:string[]=[]
+    try{vagas37=await livres37(alvo,dur37)}catch(e37){console.error('[ju-ia-site] dúvida de mudança: slots',e37)}
+    if(vagas37.length){
+     fecha37(`${abre}a mudança não foi feita: na agenda o seu horário continua ${reserva37}. ${emDiaCap(alvo)} consigo ${slotsPhrase(vagas37)}. Se quiser mudar, me diz o horário; se preferir manter, é só me avisar.`,false,{pending_reschedule_booking_id:b37.id,date:alvo})
+    }else fecha37(`${abre}a mudança não foi feita: na agenda o seu horário continua ${reserva37}. ${emDiaCap(alvo)} não tenho mais vaga; já avisei o Juliano para ver isso com você.`,true)
+   }
+   await push37('Dúvida sobre o dia do horário','duvida-dia')
+  }
+  // 2) "Será que tem algum horário vago antes?" (Vinícius, 22/12, 16h30, marcado hoje às 18:50): levou três perguntas e
+  // um "hoje não tenho mais vaga, só amanhã". Responde na hora: o que há antes, ou que não há e o dele segue garantido.
+  else if(dia37===today()&&!mudando37&&!extractRequestedTime(message)
+   &&/\b(horario|vaga|vago|encaixe|hora|espaco)\b[^.!?]*\b(antes|mais cedo)\b(?!\s+(de|da|das|do|dos|que)\b)/.test(q37)
+   &&!diasCitados(message).some((d:string)=>d!==dia37)&&!/qual (horario|fica|voce prefere|deles)|fica melhor/.test(normalize(ultima37))){
+   let antes37:string[]|null=null
+   try{antes37=(await livres37(dia37,dur37,hora37)).filter((h:string)=>h<hora37)}catch(e37){console.error('[ju-ia-site] horário antes: slots',e37)}
+   if(antes37&&antes37.length===1){
+    fecha37(`Tenho às ${antes37[0]}. Quer que eu passe o seu horário de hoje, das ${hora37}, para as ${antes37[0]}? Responda sim ou não.`,false,{pending_reschedule_booking_id:b37.id,pending_reschedule_new_date:dia37,pending_reschedule_new_time:antes37[0]},
+     [{label:'Sim, remarcar',message:'Sim, pode remarcar'},{label:'Não, manter',message:'Não, manter o horário atual'}])
+   }else if(antes37&&antes37.length){
+    fecha37(`Hoje, antes das ${hora37}, consigo ${slotsPhrase(antes37)}. Qual fica melhor pra você?`,false,{pending_reschedule_booking_id:b37.id,date:dia37},slotsSample(antes37).map((t:string)=>({label:t,message:t})))
+   }else if(antes37){
+    fecha37(`Antes das ${hora37}, hoje, não tenho horário livre. O seu das ${hora37} continua garantido; se der para te atender antes, te aviso por aqui.`)
+    await push37(`Quer vir antes das ${hora37}`,'antes')
+   }
+  }
+  // 3) Segunda pessoa junto da reserva (João, 23/12, 08h31: "encaixar o meu irmão para fazer o corte junto comigo
+  // amanhã"): ouviu uma lista de horários e depois "quer mudar o seu ou cancelar?". O Juliano incluiu o segundo corte na
+  // mesma reserva; a JuIA propõe isso. São duas pessoas, então dois cortes não ferem a regra das famílias.
+  else if(!mudando37&&!trocaAberta37&&!extractRequestedTime(message)
+   &&/\b(meu|minha)\s+(irmao|irma|pai|mae|amigo|amiga|primo|prima|tio|sobrinho|cunhado|filho|filha|namorado|marido|esposo|avo|sogro|colega|neto|enteado)\b/.test(q37)
+   &&/\b(junto|comigo|em seguida|na sequencia|depois de mim|depois do meu|mesmo horario|antes de mim)\b/.test(q37)
+   &&/\b(encaix\w*|cort\w*|agend\w*|marc\w*|atender)\b/.test(q37)&&!/\b(barb\w*|sobrancelh\w*|pint\w*|luzes|alis\w*)\b/.test(q37)
+   &&/\b(corte|raspar)\b/i.test(String(b37.service_name||''))&&!/ \+ Corte de cabelo\b/.test(String(b37.service_name||''))
+   &&!diasCitados(message).some((d:string)=>d!==dia37)){
+   const crianca37=/\b(filho|filha|sobrinho|neto|enteado)\b/.test(q37)&&!/\b(adulto|1[3-9] anos|[2-9]\d anos)\b/.test(q37)
+   const segundo37:any=findService(crianca37?'Corte de cabelo infantil':'Corte de cabelo')
+   const quem37=q37.match(/\b(meu|minha)\s+(irmao|irma|pai|mae|amigo|amiga|primo|prima|tio|sobrinho|cunhado|filho|filha|namorado|marido|esposo|avo|sogro|colega|neto|enteado)\b/)
+   const acento37:Record<string,string>={irmao:'irmão',irma:'irmã',mae:'mãe',avo:quem37?.[1]==='minha'?'avó':'avô'}
+   const parente37=quem37?`${quem37[1]==='minha'?'da sua':'do seu'} ${acento37[quem37[2]]||quem37[2]}`:'da outra pessoa'
+   if(segundo37){
+    const composto37={name:`${b37.service_name} + ${segundo37.name}`,price:Number(b37.service_price||0)+Number(segundo37.price||0),duration:dur37+Number(segundo37.duration||0)}
+    let cabe37=true
+    try{cabe37=(await livres37(dia37,composto37.duration)).includes(hora37)}catch(e37){console.error('[ju-ia-site] segunda pessoa: slots',e37)}
+    if(cabe37&&Number(b37.service_price)>0){
+     fecha37(`Dá sim. Incluo o corte ${parente37} no seu horário ${emDia(dia37)} às ${hora37}, um em seguida do outro: ${composto37.name} (${money(composto37.price)}, cerca de ${composto37.duration} min no total). Posso incluir? Responda sim ou não.`,false,{pending_change_service_booking_id:b37.id,pending_change_service_new_name:composto37.name,pending_change_service_composed:composto37},
+      [{label:'Sim, incluir',message:'Sim, pode incluir'},{label:'Não, manter',message:'Não, manter como está'}])
+    }else fecha37(`Seu horário ${emDia(dia37)} às ${hora37} continua reservado. Para o corte ${parente37} junto com você, já avisei o Juliano: ele vê o melhor encaixe e te confirma por aqui.`,true)
+   }
+  }
+  // 4) Emerson (22/12, 11h36-11h41), corte + alisamento já gravados: o segundo "Sim", o "Esse" e o texto do Juliano copiado
+  // de volta abriram três trocas, e a reserva terminou só com o alisamento. "Sim/isso/esse" logo depois do "Prontinho!
+  // Troquei" e mensagem nossa devolvida pelo cliente não pedem nada: repete como ficou.
+  else if(upcomingBookings.length===1&&!trocaAberta37&&(
+   (/^Prontinho! Troquei o serviço/.test(ultima37)&&/^(sim|s|isso|isso mesmo|isso ai|esse|esse mesmo|essa|exato|certo|confirmo|pode ser)[\s!.,]*$/.test(q37))
+   ||(q37.length>=60&&(/responda sim ou nao/.test(q37)||hist37.some((h:string)=>normalize(h).trim()===q37))))){
+   fecha37(`Está certo${nome37?`, ${nome37}`:''}. Na agenda ficou assim: ${reserva37}.`)
+  }
+  // 5) "Não entendi" no meio da troca (Emerson 11h39, Vitor 08h50): não repete a pergunta. Diz como está e chama o Juliano.
+  else if((falouDaTroca37||trocaAberta37)&&/\bnao (entendi|estou entendendo|to entendendo|tou entendendo|entendo)\b|\b(pra|para) (mim|eu) entender\b|\bconfus[oa]\b/.test(q37)){
+   fecha37(`Desculpe a confusão${nome37?`, ${nome37}`:''}. Na agenda está assim: ${reserva37}. Já chamei o Juliano para conferir o serviço com você por aqui.`,true)
+  }
+  // 6) "Nele nesse tamanho dá?" (Emerson, 11h04, com a pergunta do alisamento em aberto): a dúvida é técnica e quem avalia
+  // é o Juliano; ouviu "só confirmando, quer trocar?".
+  else if(/\b(nesse|neste|desse|deste|com esse|com este) (tamanho|comprimento)\b/.test(q37)&&/\b(da|dar|serve|funciona|pega|rola|consegue|consigo|pode|fica bom)\b/.test(q37)){
+   fecha37(`Quem avalia isso é o Juliano, pelo tamanho e pelo tipo do cabelo. Já passei a sua pergunta e ele te responde por aqui. Seu horário ${emDia(dia37)} às ${hora37} continua reservado.`,true)
   }
  }
  // v29.293.0 — caso Juliano (cliente, 14/10/2026, 08h26): horário das 09:00, escreveu "Se puder antes me avisa /
@@ -4211,6 +4326,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    actions=[{label:'Sim, trocar',message:'Sim, pode trocar'},{label:'Não, manter',message:'Não, manter o serviço atual'}]
    handoff=false
   }
+  const pedeTirar=/\b(so|somente|apenas|sem|tira|tirar|tire|remove|remover|retira|retirar|desist\w*|no lugar|trocar?|troque|em vez)\b|\bnao (quero|vou|precisa)\b/.test(normalizedQuestion)
+  const jaNaReserva=(b:any,x:any)=>{const partes=servicosDaReserva(String(b?.service_name||''));return partes.length>1&&partes.some((p:any)=>p.name===x?.name)}
   if(!verifiedPhone){
    reply='Para trocar o serviço com segurança, preciso confirmar pelo seu WhatsApp cadastrado. Pode chamar a gente direto pelo número da barbearia, ou aguarde que o Juliano confirma com você.'
    handoff=true
@@ -4381,7 +4498,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     const alvoInfantil=!swapTailService&&infantilNaFrase&&/^corte de cabelo$/i.test(String(b.service_name||'').trim())?findService('Corte de cabelo infantil'):null
     const alvoTroca=swapTailService||alvoInfantil
     if(!alvoTroca&&comboPara(b)){confirmaCombo(b,comboPara(b));return}
-    if(alvoTroca&&normalize(alvoTroca.name)!==normalize(String(b.service_name||''))){
+    // v29.437.0 — caso Emerson (22/12/2026, 11h37): reserva "Corte + Alisamento" virou "trocar para Alisamento (R$ 70)" sem
+    // ele pedir para tirar o corte. Citar um serviço que JÁ está na reserva não tira o outro: só com "só/sem/tirar".
+    if(alvoTroca&&jaNaReserva(b,alvoTroca)&&!pedeTirar){
+     reply=`Seu agendamento de ${formatDateBR(b.booking_date)} às ${String(b.start_time).slice(0,5)} já inclui ${alvoTroca.name}: fica ${b.service_name}${Number(b.service_price)>0?` (${money(Number(b.service_price))})`:''}. Está tudo certo!`
+     next.pending_change_service_booking_id=null
+    }else if(alvoTroca&&normalize(alvoTroca.name)!==normalize(String(b.service_name||''))){
      next.pending_change_service_new_name=alvoTroca.name
      reply=`Confirmando: trocar o serviço do seu agendamento de ${formatDateBR(b.booking_date)} às ${String(b.start_time).slice(0,5)}, de "${b.service_name}" para "${alvoTroca.name}" (${money(alvoTroca.price)}, aproximadamente ${alvoTroca.duration} min)? Responda sim ou não.`
      actions=[{label:'Sim, trocar',message:'Sim, pode trocar'},{label:'Não, manter',message:'Não, manter o serviço atual'}]
@@ -4450,9 +4572,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     const citadosAgora=[...findServicesLoose(message),...servicosPorPalavra(normalizedQuestion,true)]
     const mesmoServico=(desiredFresh&&normalize(desiredFresh.name)===normalize(target.service_name))
      ||(citadosAgora.length>0&&citadosAgora.every((x:any)=>normalize(String(target.service_name||'')).includes(normalize(x.name))))
-    const encerra=/^\s*(ok|okay|blz|beleza|certo|ta bom|ta|tudo bem|combinado|obrigad\w*|valeu|show|perfeito|fechado|isso|pode ser|deixa assim|deixa como esta|como assim)\b/.test(normalizedQuestion)
+    const encerra=/^\s*(ok|okay|blz|beleza|certo|ta bom|ta|tudo bem|combinado|obrigad\w*|valeu|show|perfeito|fechado|isso|esse|essa|pode ser|deixa assim|deixa como esta|como assim)\b/.test(normalizedQuestion)
      ||/\b(combinado|obrigad\w*|valeu|mesmo|deixa (assim|como esta)|so isso|fica (so )?(o |a )?(corte|como esta|assim))\b/.test(normalizedQuestion)
-    return mesmoServico||(!desiredFresh&&encerra)
+    return mesmoServico||(desiredFresh&&jaNaReserva(target,desiredFresh)&&!pedeTirar)||(!desiredFresh&&encerra)
    })()){
     next.pending_change_service_booking_id=null
     next.pending_change_service_new_name=null;next.pending_change_service_composed=null
@@ -7752,6 +7874,13 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // vez quando a resposta já traz o aviso específico antigo de barba (29.50.0, "não pagar em
  // dobro") ou de pezinho (29.43.6) — testado ao vivo em 22/08: sem isso saíam os dois.
  if(serviceRuleNote&&!/Só pra ajustar|pagar em dobro|já vem incluso/.test(reply))reply=`${serviceRuleNote}\n\n${reply}`
+ // v29.437.0 — repõe a resposta sobre a reserva que já existe (bloco fixo37, no começo da função).
+ if(fixo37&&!pediuHumano){
+  reply=fixo37.reply;intent=fixo37.intent;handoff=fixo37.handoff;actions=fixo37.actions
+  next.date=null;next.time=null;next.period=null;next.services=[]
+  for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+  Object.assign(next,fixo37.estado)
+ }
  // v29.142.0 — pedido de gente vence tudo: nenhum bloco de fluxo pode ter reescrito a resposta.
  if(pediuHumano){
   // v29.374.0: o pedido de remédio tem frase própria; esta linha trocava pelo "Claro. Vou avisar o Juliano".
