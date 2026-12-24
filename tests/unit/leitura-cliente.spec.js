@@ -448,3 +448,18 @@ describe('adicional recusado e pergunta sobre o serviço (caso Rogério, 23/12)'
     for (const q of ['o juliano vai atrasar?', 'vai atrasar um pouco ai?', 'o senhor vai atrasar?', 'o horario ta atrasado?']) expect(clienteAtrasado(q), q).toBe(false);
   });
 });
+
+import { recusaEducada, semHoraRecusada } from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('recusa educada e hora recusada (caso Gabriel, 24/12)', () => {
+  it('é recusa', () => {
+    for (const q of ['ola tudo bem?\nobrigado pelo retorno, nao precisa por hora 🙌', 'agradeco o retorno, mas por enquanto nao vai precisar', 'obrigado, por ora nao', 'no momento nao preciso, obrigado', 'nao precisa mais, ele ja cortou', 'nao quero, obrigado']) expect(recusaEducada(q), q).toBe(true);
+  });
+  it('não é recusa', () => {
+    for (const q of ['nao precisa ser de manha, tem 12:30?', 'nao preciso de sobrancelha', 'nao precisa lavar', 'nao quero de manha, pode ser a tarde', 'nao precisa, pode ser no sabado', 'nao precisa? entao marca', 'por enquanto nao tenho dia certo', 'nao quero barba, so o corte']) expect(recusaEducada(q), q).toBe(false);
+  });
+  it('tira só a hora recusada', () => {
+    for (const q of ['11:15 não dá, tem outro horário?', '11:15 não dá tem outro horário?', 'às 11h não consigo', '16h nao posso']) expect(semHoraRecusada(q), q).not.toMatch(/\d/);
+    expect(semHoraRecusada('11:15 não consigo, tem 12:30?')).toMatch(/12:30/);
+    for (const q of ['16h não dá?', 'às 11:15 não dá pra encaixar?', 'pode ser 11:15', 'não dá 10:00, só 11:15']) expect(semHoraRecusada(q), q).toBe(q);
+  });
+});

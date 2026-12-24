@@ -14,7 +14,7 @@ import { semEmoji } from '../_shared/sem-emoji.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
-import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, adicionaisRecusados, pedeExplicacaoDe, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
+import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, adicionaisRecusados, pedeExplicacaoDe, recusaEducada, semHoraRecusada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao } from '../_shared/localizacao.ts'
@@ -448,7 +448,7 @@ const HORA_EXTENSO:Record<string,number>={duas:2,tres:3,quatro:4,cinco:5,seis:6,
 // v29.428.0 — caso Azrael (17/12/2026): "15e30" é 15:30.
 const horaPorExtenso=(text='')=>String(text).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\b([01]?\d|2[0-3])e([0-5]\d)\b/g,'$1:$2').replace(/\b(duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?: (horas?|hrs?)| e meia)\b/g,(m:string,w:string)=>`${HORA_EXTENSO[w]}:${/meia/.test(m)?'30':'00'}`)
 const extractRequestedTime=(text='')=>{
- const t=extractRequestedTimeCru(horaPorExtenso(text))
+ const t=extractRequestedTimeCru(semHoraRecusada(horaPorExtenso(text))) // v29.439.1: hora recusada não é pedido
  const h=Number(t.slice(0,2))
  if(!t||h<1||h>7)return t
  if(/\b(manha|madrugada|cedo)\b/.test(String(text).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()))return t
@@ -1571,6 +1571,10 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // v29.239.0 (caso Gilvana, 25/09/2026, 13h11): depois de "hoje tenho 15:30", ela respondeu "Entendi" e a
  // JuIA devolveu "Sim! hoje às 15:30 está livre… Quer incluir mais alguma coisa?" — o modelo tratou a
  // concordância como escolha. "Entendi" é recibo, não é sim: o horário não entra e a conversa fica com ela.
+ // v29.439.1: "11:15 não dá, tem outro horário?": a hora recusada não fica no estado, nem se o modelo a trouxer.
+ if(next.time&&semHoraRecusada(message)!==message&&!extractRequestedTime(message))next.time=null
+ const horaRecusadaAgora=semHoraRecusada(message)!==message?extractRequestedTimeCru(message):''
+ const semRecusado=(l:string[])=>{const f=l.filter((h:string)=>h!==horaRecusadaAgora);return f.length?f:l}
  const soRecibo=/^(entendi+|entendo|hum+|hm+|saquei|compreendi|ah? ?entendi|ata|ah ta|certo,? entendi)[.!\s]*$/.test(normalize(message).trim())
  if(soRecibo&&!state?.completed)next.time=state?.time||null
  next.services=Array.isArray(next.services)?next.services.map((x:string)=>findService(x)?.name).filter(Boolean):[]
@@ -5447,11 +5451,11 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const adiouComMotivo=!temPedidoNovo&&!temPendencia&&qSemCortesia.trim().length<=140&&!/\?/.test(qSemCortesia)&&(adiou||postponeSignal(q)||/\bvou (ver|falar|conversar) com (a |o |minha |meu )/.test(q)||vaiVerificar(q))
   // v29.433.0 (caso Carlos, 20h42): "Ok" depois de "Vou ver com o Juliano se dá para te encaixar…" recebeu a lista de novo.
   const ackAposEncaixe=/vou ver com o Juliano se dá para te encaixar/i.test(ultimaFalaJuIA)&&/^(ok|okay|blz|beleza|certo|combinado|ta bom|ta|show|valeu|obrigad[oa]|joia|fechou|ok obrigad[oa]|ok valeu)[\s!.]*$/.test(q)
-  const dispensaPura=ackAposEncaixe||adiouComMotivo||q.length<=80&&!temPendencia&&recusaDeHorario||q.length<=60&&!temPedidoNovo&&!temPendencia&&(adiou||/\b(nao|n)[\s,.!]*(obrigad|valeu|brigad|precisa|quero (mais|nao)|vou querer)|\bvou deixar\b|\bdeixa (pra|para) (outra|proxima|depois)\b|\bfica pra proxima\b|\bpor enquanto nao\b|\bobrigad[oa] mesmo assim\b|\bmas obrigad|\bagradeco mesmo assim\b|\btudo bem entao\b|\bdepois eu (vejo|marco|falo|chamo)\b|\boutro dia eu (vejo|marco|falo)\b/.test(q))
+  const dispensaPura=ackAposEncaixe||adiouComMotivo||(!temPendencia&&!state?.time&&recusaEducada(q))||q.length<=80&&!temPendencia&&recusaDeHorario||q.length<=60&&!temPedidoNovo&&!temPendencia&&(adiou||/\b(nao|n)[\s,.!]*(obrigad|valeu|brigad|precisa|quero (mais|nao)|vou querer)|\bvou deixar\b|\bdeixa (pra|para) (outra|proxima|depois)\b|\bfica pra proxima\b|\bpor enquanto nao\b|\bobrigad[oa] mesmo assim\b|\bmas obrigad|\bagradeco mesmo assim\b|\btudo bem entao\b|\bdepois eu (vejo|marco|falo|chamo)\b|\boutro dia eu (vejo|marco|falo)\b/.test(q))
   // v29.405.1 — caso João (09/12, 14h35): "não precisa mais nenhum trabalho adicional" logo depois de reservar ouviu "quando
   // quiser dar um trato no visual, é só me chamar" — soava como se não tivesse horário. Quem tem horário ouve que fica assim.
   if(!diaRecusado&&!diaSo&&!recusaNenhum&&dispensaPura&&intent!=='book'&&intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'){
-   reply=next.dismissed?'':ackAposEncaixe?'Combinado. Se o Juliano conseguir o encaixe, te aviso por aqui.':(adiou||adiouComMotivo?'Combinado, fico no aguardo. Quando decidir, é só me chamar por aqui que eu reservo.':pedidoDeHoje?`Entendi. Vou ver com o Juliano se dá para te encaixar ${diaDoPedidoFalado} às ${pedidoDeHoje}; se der, te respondo por aqui.`:recusaCurtaDaLista?'Entendi. Qual horário ficaria bom para você? Eu vejo se consigo, ou te ofereço outro dia.':upcomingBookings.length?`Combinado, fica assim. Te espero ${emDia(String(upcomingBookings[0].booking_date).slice(0,10))} às ${String(upcomingBookings[0].start_time).slice(0,5)}.`:'Tranquilo! 😊 Sem problema nenhum — quando quiser dar um trato no visual, é só me chamar por aqui. Até logo! 💈')
+   reply=next.dismissed?'':ackAposEncaixe?'Combinado. Se o Juliano conseguir o encaixe, te aviso por aqui.':(adiou||adiouComMotivo?'Combinado, fico no aguardo. Quando decidir, é só me chamar por aqui que eu reservo.':pedidoDeHoje?`Entendi. Vou ver com o Juliano se dá para te encaixar ${diaDoPedidoFalado} às ${pedidoDeHoje}; se der, te respondo por aqui.`:recusaCurtaDaLista?'Entendi. Qual horário ficaria bom para você? Eu vejo se consigo, ou te ofereço outro dia.':upcomingBookings.length?`Combinado, fica assim. Te espero ${emDia(String(upcomingBookings[0].booking_date).slice(0,10))} às ${String(upcomingBookings[0].start_time).slice(0,5)}.`:recusaEducada(q)?'Sem problema. Quando precisar, é só me chamar por aqui.':'Tranquilo! 😊 Sem problema nenhum — quando quiser dar um trato no visual, é só me chamar por aqui. Até logo! 💈')
    if(pedidoDeHoje&&!next.dismissed){
     const psE=Deno.env.get('PUSH_WEBHOOK_SECRET')?.trim()
     if(psE)await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psE},body:JSON.stringify({custom:{title:`Pedido de encaixe às ${pedidoDeHoje}`,body:`${next.name||contextFullName||'Cliente'} queria ${diaDoPedidoFalado} às ${pedidoDeHoje} e recusou os outros horários. Se der para encaixar, responda no WhatsApp.`,url:'/admin-agenda.html?app=1',tag:`encaixe-${verifiedPhone||'site'}-${pedidoDeHoje}`}})}).catch(()=>{})
@@ -6579,7 +6583,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    reply=`Para ${serviceNames} (aproximadamente ${duration} min) consigo te atender ${emDia(next.date)}, entre ${allSlots[0]} e ${allSlots[allSlots.length-1]}. Por exemplo: ${spread.join(', ')}. Qual fica melhor pra você?`
    actions=spread.map((t:string)=>({label:t,message:t}))
   }else{
-   reply=`Para ${serviceNames} ${emDia(next.date)}, estes são os horários disponíveis: ${allSlots.join(', ')}. Qual você prefere?`
+   reply=`Para ${serviceNames} ${emDia(next.date)}, estes são os horários disponíveis: ${semRecusado(allSlots).join(', ')}. Qual você prefere?`
    actions=allSlots.map((t:string)=>({label:t,message:t}))
   }
   // v29.143.0 (caso Cleiton): o dia pedido não abre — o motivo vem ANTES da oferta. Na

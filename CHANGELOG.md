@@ -1,3 +1,12 @@
+## 29.439.1 — "Não precisa por hora" ouvia oferta de horário (caso Gabriel, 24/12)
+
+- Oferecemos sábado para o pai dele; às 11h09, "Olá tudo bem? Obrigado pelo retorno, não precisa por hora" ouviu "Consigo te
+  atender no sábado sim! … manhã ou à tarde?". A recusa só era lida em frase curta, e o cumprimento com agradecimento passava do
+  limite. `recusaEducada` lê a recusa com a cortesia em volta; se sobrar pedido (hora, dia, pergunta), segue no agendamento.
+- O teste achou outro erro, mais grave: "11:15 não dá, tem outro horário?" **reservava** 11:15. `semHoraRecusada` tira a hora que
+  o cliente recusou antes de procurar o pedido, e ela sai da lista oferecida. "16h não dá?" continua sendo pedido.
+- Cenário 227 do simulador, com 5 jeitos de recusar e 3 de continuar.
+
 ## 29.439.0 — Antecipar explicado de uma vez, serviço recusado, pai do cliente e atraso contado pela esposa (23-24/12)
 
 Revisão da JuIA de 23/12 9h a 24/12 10h40. Seis casos reais, cenários 222 a 226 do simulador.

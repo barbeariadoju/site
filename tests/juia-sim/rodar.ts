@@ -3014,5 +3014,22 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('226a quem vai ver e avisa depois ouve "fico no aguardo"', /fico no aguardo/.test(r.reply) && !/\d{2}:\d{2}/.test(r.reply), r.reply)
   console.log('   226:', r.reply)
 }
+// 227. v29.439.1 — caso Gabriel (24/12/2026, 11h09): oferecemos sábado para o pai; "Olá tudo bem? / Obrigado pelo retorno, não
+// precisa por hora" ouviu "Consigo te atender no sábado sim! … manhã ou à tarde?".
+{
+  const oferta = 'Bom dia, Gabriel! Sobre o corte do seu pai, o Stefano: ontem o horário das 12:30 acabou sendo ocupado, me desculpe.\n\nAmanhã consigo atender ele às 10:00, 11:15 ou 12:30. Algum desses fica bom para ele?'
+  const base = { history: [{ role: 'assistant', content: oferta }], state: { date: amanha, time: null, services: ['Corte de cabelo'], name: 'Stefano', other_person: true, ditos: { nomes: ['Corte de cabelo'], fams: ['corte'] }, servicos_escolhidos: ['Corte de cabelo'] }, contexto: ctxCliente('Gabriel Teste'), vagas: { [amanha]: ['10:00', '11:15', '12:30'] } }
+  const recusas = ['Olá tudo bem?\nObrigado pelo retorno, não precisa por hora 🙌🏻', 'Oi, tudo bem? Agradeço o retorno, mas por enquanto não vai precisar', 'Bom dia! Obrigado pela atenção, mas não precisa mais, ele já cortou', 'Obrigado, por ora não', 'No momento não preciso, obrigado pelo retorno']
+  for (const [i, msg] of recusas.entries()) for (const intent of ['availability', 'other']) {
+    const r = await turno({ ...base, msg, ai: { intent, reply: 'Consigo te atender amanhã sim!', updates: { date: amanha } } })
+    checar(`227a${i + 1} ${intent}: recusa educada encerra, sem oferta`, !/manhã ou|consigo te atender|\d{2}:\d{2}|qual fica|combinado, fica assim/i.test(r.reply) && r.reply.length > 5, r.reply)
+    if (intent === 'availability') console.log('   227:', r.reply)
+  }
+  for (const msg of ['Obrigado pelo retorno, pode ser 10:00', 'Não precisa ser de manhã, tem 12:30?', 'Oi tudo bem? 11:15 não dá, tem outro horário?']) {
+    const r = await turno({ ...base, msg, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha } } })
+    checar('227b quem ainda quer horário segue no agendamento: ' + msg, /\d{2}:\d{2}|manhã|nome/.test(r.reply) && !/reservado![^]*11:15/i.test(r.reply), r.reply)
+    console.log('   227b:', r.reply)
+  }
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

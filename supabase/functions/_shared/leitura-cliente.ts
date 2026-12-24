@@ -522,3 +522,23 @@ export const adicionaisRecusados = (q: string): string[] => {
 }
 export const pedeExplicacaoDe = (q: string, servico: string): boolean =>
   new RegExp(`\\b(o que (que )?(e|eh|seria)|que que e|o que significa|como (e|funciona))( a| o| essa| esse)? ${servico}`).test(String(q || ''))
+
+// ---------------------------------------------------------------------------------------------
+// v29.439.1 — caso Gabriel (24/12/2026, 11h09): oferecemos sábado e ele: "Olá tudo bem? / Obrigado pelo retorno, não precisa
+// por hora". Ouviu "Consigo te atender no sábado sim!". `recusaEducada` lê o "não preciso" com cumprimento e agradecimento em
+// volta; se sobrar pedido (hora, dia, "outro horário", pergunta), não é recusa. Recebe texto normalizado.
+// ---------------------------------------------------------------------------------------------
+export const recusaEducada = (q: string): boolean => {
+  const t = String(q || '').replace(/[^\x00-\x7f]/g, ' ')
+    .replace(/\b(tudo (bem|bom|certo|joia|tranquilo)|td (bem|bom)|como (vai|esta|voce esta)|e (voce|vc|ai))\s*[?!.,]*/g, ' ')
+  if (t.trim().length > 160 || /\?/.test(t)) return false
+  const FIM = '(?=\\s*(?:[,.!;\\n]|$|(?:mas|obrigad\\w*|valeu|ele|ela|pois|porque|pq|ta|viu|agradeco|ja)\\b))'
+  const nucleo = new RegExp(`\\b(?:(?:por (?:hora|ora|enquanto|agora)|no momento|agora|hoje) )?(?:(?:nao|n) (?:vai |vou |vamos )?(?:precisa|preciso|precisar|precisamos|quero|querer)(?: mais)?(?: nao)?(?: por (?:hora|ora|enquanto|agora)| no momento| agora| hoje)?|(?:por (?:hora|ora|enquanto|agora)|no momento) nao)${FIM}`, 'g')
+  if (!nucleo.test(t)) return false
+  const resto = t.replace(nucleo, ' ')
+  return !/\d|\b(quero|queria|gostaria|prefiro|pode ser|marca\w*|agend\w*|remarc\w*|cancel\w*|consegue|tem|teria|outr[oa]|manha|tarde|noite|segunda|terca|quarta|quinta|sexta|sabado|amanha|semana|so|somente|apenas|troca\w*|muda\w*)\b/.test(resto)
+}
+// "11:15 não dá, tem outro horário?" reservava 11:15. Tira da frase a hora que o cliente está recusando; "11:15 não dá?"
+// (pergunta se dá) continua sendo pedido. Recebe o texto como ele escreveu.
+export const semHoraRecusada = (texto: string): string =>
+  String(texto || '').replace(/(?:[aà]s?\s+)?\b([01]?\d|2[0-3])(?:\s*[:;hH]\s*[0-5]\d|\s*[hH](?:rs?|s|oras?)?)\s*,?\s*(?:eu |já |ja |infelizmente |pra mim |para mim )*(?:n[aã]o|n|nn)\s+(?:d[aá]|consigo|posso|rola|serve|vou conseguir|vou poder|vai dar|fica bom|tenho como)(?![a-zà-ú])(?:(?![^,.!\n]*\?)|(?=[^?\n]*\b(?:tem|teria|outro|mais)\b))/gi, ' ')
