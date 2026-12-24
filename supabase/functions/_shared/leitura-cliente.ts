@@ -494,6 +494,9 @@ export const estacionandoCarro = (q: string): boolean => {
 export const clienteAtrasado = (q: string): boolean => {
   const t = String(q || '')
   if (pedeOutraCoisa(t) || /\bquanto\b|\bdemora (em|pra|para|de|a) (te |lhe |vos )?(respo\w+|retorn\w+|resposta)/.test(t)) return false
+  // v29.439.0 — caso Angelo (23/12/2026, 13h26), pela esposa: "O Angelo vai atrasar um pouco tudo bem?" foi lido como
+  // pergunta sobre atraso da barbearia. "O/A fulano vai atrasar" é o cliente, menos quando o fulano é quem atende.
+  if (/\b(ele|ela|(o|a|meu|minha) (?!ju\b|juliano|dwight|barbeiro|barbearia|senhor|sr\b|horario|corte|atendimento|agenda|cliente)[a-z]+) (vai|ta|esta) (se )?atras\w+/.test(t)) return true
   return /\b(desculp\w*|perdao|foi mal)\b[^.!?\n]{0,25}\b(atras\w+|demora)\b|\b(vou|to|tou|estou|irei|me|vamos|estamos)\s+(\w+\s+){0,2}(atras\w+|demorar)\b|\bmin\w*\s+(de\s+)?atras\w+|^(um pouco |pouco )?atrasad(o|inho)\b/.test(t)
 }
 // Minutos de atraso anunciados ("vou atrasar uns 20 min"); 0 se não disse.
@@ -504,3 +507,18 @@ export const minutosDeAtraso = (q: string): number => {
   const m = t.match(/\b(\d{1,3})\s*(?:a \d{1,3}\s*)?min/)
   return m ? Number(m[1]) : 0
 }
+
+// ---------------------------------------------------------------------------------------------
+// v29.439.0 — caso Rogério (23/12/2026, 11h33, áudio): "sobrancelha não tem interesse, o que que é barba express, não sei
+// o que é". `adicionaisRecusados` devolve as palavras dos adicionais que o cliente recusou; `pedeExplicacaoDe` diz se ele
+// perguntou o que é aquele serviço (trecho em regex). Recebem texto já normalizado.
+// ---------------------------------------------------------------------------------------------
+const ADICIONAIS = ['sobrancelha', 'pezinho', 'nasal', 'orelha', 'hidrata', 'pigmenta']
+export const adicionaisRecusados = (q: string): string[] => {
+  const t = String(q || '')
+  return ADICIONAIS.filter((k) =>
+    new RegExp(`\\b(sem|dispenso|(nao|n) (vou )?(preciso|quero|querer|precisa|tenho interesse|faco|fazer)( mais)?)( de| em| na| no)?( fazer)?( a| o| as)? ${k}`).test(t)
+    || new RegExp(`\\b${k}\\w*,? (eu )?(nao|n) (tem|tenho|ha|precisa|preciso|quero|vou querer)\\b(?! (como|horario|vaga|problema))(?! (so|somente|apenas)\\b)`).test(t))
+}
+export const pedeExplicacaoDe = (q: string, servico: string): boolean =>
+  new RegExp(`\\b(o que (que )?(e|eh|seria)|que que e|o que significa|como (e|funciona))( a| o| essa| esse)? ${servico}`).test(String(q || ''))

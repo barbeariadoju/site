@@ -2876,7 +2876,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const base = { contexto: ctxCliente('Vinicius Teste'), futuros: fut, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } }
   const msg = 'Tarde, será que tem algum horário vago antes?'
   const r = await turno({ ...base, msg, vagas: {} })
-  checar('218a sem vaga antes: diz isso e garante o horário dele', /não tenho horário livre/.test(r.reply) && /23:50 continua garantido/.test(r.reply) && !/amanhã/.test(r.reply), r.reply)
+  checar('218a sem vaga antes: diz isso e garante o horário dele', /todos ocupados/.test(r.reply) && /23:50 continua garantido/.test(r.reply) && !/amanhã/.test(r.reply), r.reply)
   const r2 = await turno({ ...base, msg, vagas: { [hoje]: ['23:30', '23:55'] } })
   checar('218b uma vaga antes: propõe mover', /23:30/.test(r2.reply) && !/23:55/.test(r2.reply) && /sim ou não/.test(r2.reply), r2.reply)
   const r3 = await turno({ ...base, msg: 'Sim', state: r2.state, history: [{ role: 'user', content: msg }, { role: 'assistant', content: r2.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} }, vagas: { [hoje]: ['23:30', '23:55'] } })
@@ -2941,6 +2941,78 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r5 = await turno({ msg: 'To procurando vaga', contexto: ctxCliente('Andre Teste'), vagas: { [amanha]: ['10:00'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
   checar('221e sem horário hoje: segue como pedido de agenda', !/estacionar/.test(r5.reply), r5.reply)
   console.log('   221:', [r, r2, r3, r4, r5].map((x) => x.reply).join('\n        --- '))
+}
+// 222. v29.439.0 — caso Gabriel (23/12/2026, 17h13-20h20): pediu "um corte de cabelo", escolheu 12:30 "é para o meu pai,
+// Stefano" e ouviu "É corte ou corte + barba?". Respondeu 3 h depois e o horário já era de outro.
+{
+  const base = { contexto: ctxCliente('Gabriel Teste'), vagas: { [amanha]: ['12:30', '12:45'] } }
+  const history = [{ role: 'user', content: 'Boa  tarde, tudo bem?' }, { role: 'user', content: 'Gostaria de agendar um corte de cabelo' }, { role: 'assistant', content: 'Anotei Corte de cabelo (R$ 50,00). Amanhã tenho 12:30 ou 12:45. Qual fica melhor?' }]
+  const ai = { intent: 'book', reply: 'Certo.', updates: { time: '12:30', name: 'Stefano' } }
+  const r = await turno({ ...base, msg: 'Pode colocar para o 12:30, é para o meu pai, Stefano', history, state: { date: amanha, services: ['Corte de cabelo'] }, ai })
+  const reserva = r.chamadas.find((x: any) => x.alvo === 'create_public_booking_v15')?.args
+  checar('222a serviço já dito: reserva para o pai, sem perguntar o serviço', reserva?.p_customer_name === 'Stefano' && !/corte ou corte/i.test(r.reply), { reply: r.reply, reserva })
+  const r2 = await turno({ ...base, msg: 'Pode colocar para o 12:30, é para o meu pai, Stefano', history: history.slice(2), state: { date: amanha, services: ['Corte de cabelo'], ditos: { nomes: ['Corte de cabelo'], fams: ['corte'] } }, ai })
+  checar('222b histórico curto, serviço dito no estado: idem', !/corte ou corte/i.test(r2.reply), r2.reply)
+  console.log('   222:', [r, r2].map((x) => x.reply).join('\n        --- '))
+}
+// 223. v29.439.0 — caso Rogério (23/12/2026, 11h33, áudio): na oferta numerada disse "sobrancelha não tem interesse, o que
+// que é barba express" e ouviu "Então fica Corte + Barba Express + Sobrancelha"; negou de novo e a sobrancelha ficou.
+{
+  const oferta = `Sim! amanhã às 10:00 está livre. Quer incluir mais alguma coisa? Responda só o número:\n*1* — Lavagem no corte (+ R$ 10,00)\n*2* — Sobrancelha Masculina (+ R$ 20,00)\n*3* — Barba Express (+ R$ 35,00)\n*4* — Não, pode fechar assim`
+  const st = { date: amanha, time: '10:00', services: ['Corte de cabelo'], upsell_offer_options: ['Corte + Lavagem', 'Sobrancelha Masculina', 'Barba Express', '__none__'], upsell_offer_done: true }
+  const base = { contexto: ctxCliente('Rogerio Teste'), vagas: { [amanha]: ['10:00', '10:15'] } }
+  const audio = 'Você pode me explicar esses itens? O que que é lavagem no corte, sobrancelha não tem interesse, o que que é barba express, não sei o que é, eu gostaria de corte de cabelo e fazer o corte e re-design da barba, tá?'
+  const r = await turno({ ...base, msg: audio, state: st, history: [{ role: 'assistant', content: oferta }], ai: { intent: 'upsell_services', reply: 'Claro.', updates: { services: ['Corte de cabelo', 'Sobrancelha Masculina', 'Barba Express'] } } })
+  checar('223a sobrancelha recusada não entra', !/sobrancelha/i.test(r.reply) && !(r.state?.services || []).some((x: string) => /sobrancelha/i.test(x)), { reply: r.reply, s: r.state?.services })
+  checar('223b explica a Barba Express', /máquina/i.test(r.reply) && /navalha/i.test(r.reply), r.reply)
+  const r2 = await turno({ ...base, msg: 'Não, eu não preciso de sobrancelha. E eu quero saber o que é a Barba Express.', state: { ...st, services: ['Corte de cabelo', 'Sobrancelha Masculina', 'Barba Express'], servicos_escolhidos: ['Sobrancelha Masculina', 'Barba Express'], upsell_offer_options: null }, history: [{ role: 'assistant', content: 'Boa escolha! Então fica Corte de cabelo + Barba Express + Sobrancelha Masculina — R$ 105,00 (aproximadamente 80 min), amanhã às 10:00. Posso confirmar?' }], ai: { intent: 'availability', reply: 'Ok.', updates: {} } })
+  checar('223c negou depois: sai da lista e a pergunta é respondida', !/sobrancelha/i.test(r2.reply) && !(r2.state?.services || []).some((x: string) => /sobrancelha/i.test(x)) && /máquina/i.test(r2.reply), { reply: r2.reply, s: r2.state?.services })
+  const r3 = await turno({ ...base, msg: 'Quero a sobrancelha', state: st, history: [{ role: 'assistant', content: oferta }], ai: { intent: 'upsell_services', reply: 'Claro.', updates: { services: ['Corte de cabelo', 'Sobrancelha Masculina'] } } })
+  checar('223d pedir a sobrancelha continua incluindo', /Sobrancelha/.test(r3.reply), r3.reply)
+  console.log('   223:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+}
+// 224. v29.439.0 — caso Anderson (24/12/2026, 09h04-09h15), marcado às 13:30: "Tem algum horário antes do meu?" ouviu "Você já
+// está reservado"; "Antes disso não tem né?" ouviu a mesma lista; "E se aparecer um antes só me falar", de novo "já está reservado".
+{
+  const fut = [{ id: 'ba', booking_date: hoje, start_time: '23:50:00', duration_minutes: 30, service_name: 'Corte de cabelo', service_price: 50, status: 'confirmed' }]
+  const base = { contexto: ctxCliente('Anderson Teste'), futuros: fut, vagas: { [hoje]: ['23:30', '23:35'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: hoje } } }
+  const r = await turno({ ...base, msg: 'Tem algum horário antes do meu?' })
+  checar('224a "antes do meu": diz o horário dele, até onde antecipa, que o resto está ocupado e propõe', /é às 23:50/.test(r.reply) && /antecipar para as 23:30/.test(r.reply) && /ocupados/.test(r.reply) && /desistência/.test(r.reply) && /sim ou não/.test(r.reply) && !/23:35/.test(r.reply), r.reply)
+  const r5 = await turno({ ...base, msg: 'Consigo antecipar?' })
+  checar('224e "consigo antecipar?" não pergunta qual agendamento', /antecipar para as 23:30/.test(r5.reply), r5.reply)
+  const r6 = await turno({ ...base, msg: 'Tem algum horário antes do meu?', vagas: { [hoje]: ['20:30', '22:00', '23:30'] } })
+  checar('224f horários espalhados: deixa escolher', /20:30/.test(r6.reply) && /22:00/.test(r6.reply) && /Qual fica melhor/.test(r6.reply), r6.reply)
+  const r7 = await turno({ ...base, msg: 'Pode ser, e se aparecer um antes me avisa', state: r.state, history: [{ role: 'assistant', content: r.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} } })
+  checar('224g aceita e pede aviso: a mudança é feita', r7.chamadas.some((x: any) => x.alvo === 'phone_reschedule_booking'), r7.reply)
+  console.log('   224+:', [r5, r6, r7].map((x) => x.reply).join('\n        --- '))
+  const lista = 'Hoje, antes das 23:50, consigo 23:30 ou 23:35. Qual fica melhor pra você?'
+  const r2 = await turno({ ...base, msg: 'Rsrs\nAntes disso não tem né?', history: [{ role: 'assistant', content: lista }], state: { pending_reschedule_booking_id: 'ba', date: hoje } })
+  checar('224b "antes disso não tem né?" diz que o mais cedo é 23:30', /mais cedo/.test(r2.reply) && /23:30/.test(r2.reply) && !/Qual fica melhor/.test(r2.reply), r2.reply)
+  const r3 = await turno({ ...base, msg: 'E se aparecer um antes só me falar', history: [{ role: 'assistant', content: 'Prontinho! Mudei seu agendamento de hoje às 23:55 para hoje às 23:50.' }], state: { completed: true } })
+  checar('224c "se aparecer um antes só me falar" anota e avisa o Juliano', /continua guardado/.test(r3.reply) && r3.saidas.some((s: any) => s.url.includes('send-push')), r3.reply)
+  const r4 = await turno({ ...base, msg: 'sim', state: r2.state, history: [{ role: 'assistant', content: r2.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} } })
+  checar('224d "sim" depois do mais cedo move a reserva', r4.chamadas.some((x: any) => x.alvo === 'phone_reschedule_booking' && x.args.p_new_start_time.startsWith('23:30')), r4.reply)
+  console.log('   224:', [r, r2, r3, r4].map((x) => x.reply).join('\n        --- '))
+}
+// 225. v29.439.0 — atrasos de 23/12/2026. Angelo (13h26, horário das 14:00), pela esposa: "O Angelo vai atrasar um pouco tudo
+// bem?" ouviu "Se houver qualquer atraso por aqui…". Antonio (18h38): "Obrigado por avisar" saiu duas vezes.
+{
+  const hhmm = (min: number) => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); const t = Math.max(0, h * 60 + m - min); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00` }
+  const base = (min: number) => ({ contexto: ctxCliente('Angelo Teste'), vagas: {}, emAndamento: [{ id: 'bg', booking_date: hoje, start_time: hhmm(min), duration_minutes: 25, service_name: 'Barba Express', status: 'confirmed' }], ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  const r = await turno({ ...base(2), msg: 'O Angelo vai atrasar um pouco tudo bem?' })
+  checar('225a atraso contado por outra pessoa: acolhe', /sem problema/.test(r.reply) && !/atraso por aqui/.test(r.reply), r.reply)
+  const r2 = await turno({ ...base(2), msg: 'Vai atrasar um pouco aí?' })
+  checar('225b pergunta se a barbearia atrasa continua igual', /atraso por aqui/.test(r2.reply), r2.reply)
+  const r3 = await turno({ ...base(18), msg: 'Oi, Ju. Me atrasei mas estou chegando' })
+  checar('225c agradece o aviso uma vez só', (r3.reply.match(/Obrigado por avisar/g) || []).length === 1, r3.reply)
+  console.log('   225:', [r, r2, r3].map((x) => x.reply).join('\n        --- '))
+}
+// 226. v29.439.0 — caso Angelo G. (23/12/2026, 15h27): "vou ver hoje oque consigo resolver. aí eu ligo qual horário" → "me embolei".
+{
+  const lista = 'Para Corte de cabelo (aproximadamente 40 min) consigo te atender amanhã, entre 11:25 e 12:45. Por exemplo: 11:25, 11:45. Qual fica melhor pra você?'
+  const r = await turno({ msg: 'vou ver hoje oque consigo resolver. aí eu ligo qual horário', history: [{ role: 'assistant', content: lista }], state: { date: amanha, services: ['Corte de cabelo'] }, contexto: ctxCliente('Gebin Teste'), vagas: { [hoje]: ['23:30'], [amanha]: ['11:25', '11:45'] }, ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('226a quem vai ver e avisa depois ouve "fico no aguardo"', /fico no aguardo/.test(r.reply) && !/\d{2}:\d{2}/.test(r.reply), r.reply)
+  console.log('   226:', r.reply)
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

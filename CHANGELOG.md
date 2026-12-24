@@ -1,3 +1,22 @@
+## 29.439.0 — Antecipar explicado de uma vez, serviço recusado, pai do cliente e atraso contado pela esposa (23-24/12)
+
+Revisão da JuIA de 23/12 9h a 24/12 10h40. Seis casos reais, cenários 222 a 226 do simulador.
+
+- **Antecipar** (Anderson, 24/12, 09h04, marcado às 13:30): "Tem algum horário antes do meu?" ouviu "você já está reservado";
+  "Antes disso não tem né?" ouviu duas vezes a mesma lista "13:10 ou 13:15"; "se aparecer um antes só me falar" voltou ao
+  "já está reservado". Pedido do Juliano: ler a agenda e explicar de uma vez. Agora diz o horário dele, até onde dá para
+  antecipar, que antes disso está tudo ocupado, que avisa se surgir desistência, e propõe a mudança (sim ou não). Se os
+  horários antes do dele são espalhados (mais de 30 min entre eles), deixa escolher. O Juliano recebe push de quem quer vir antes.
+- **"Pode ser, e se aparecer um antes me avisa"** muda o horário e anota o pedido (antes perguntava de novo).
+- **Horário para o pai** (Gabriel, 23/12, 17h16): serviço já anotado e horário escolhido, e a troca de pessoa apagava o
+  serviço e perguntava "É corte ou corte + barba?". Ele respondeu 3 h depois e o horário já era de outro. O serviço que a
+  nossa última fala anotou vale quando ele escolhe o horário na mesma mensagem.
+- **Serviço recusado** (Rogério, 23/12, 11h33, áudio): "sobrancelha não tem interesse" entrou no orçamento e ficou depois da
+  segunda recusa. `adicionaisRecusados` tira da lista. E "o que é barba express?" agora é respondido (`pedeExplicacaoDe`).
+- **"O Angelo vai atrasar um pouco, tudo bem?"** (esposa, 23/12) era lido como pergunta sobre atraso da barbearia. É o cliente.
+- "Obrigado por avisar" saía duas vezes no aviso de atraso; "vou ver hoje o que consigo… aí eu ligo" ouvia "me embolei".
+- Vitest 506 ok, simulador 566 ok, Playwright 107 ok.
+
 ## 29.438.0 — Cliente atrasado procurando vaga de carro ouvia "agenda cheia" (caso Andre, 23/12)
 
 - Horário às 17:00; às 17h08, "To procurando vaga / Desculpe o atrasado". A JuIA respondeu "hoje a agenda já está cheia" e

@@ -431,3 +431,20 @@ describe('estacionando e atrasado (caso Andre, 23/12)', () => {
     expect(minutosDeAtraso('desculpe o atraso')).toBe(0);
   });
 });
+
+import { adicionaisRecusados, pedeExplicacaoDe } from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('adicional recusado e pergunta sobre o serviço (caso Rogério, 23/12)', () => {
+  it('recusas', () => {
+    for (const q of ['sobrancelha nao tem interesse, o que que e barba express', 'nao, eu nao preciso de sobrancelha', 'corte sem sobrancelha', 'nao quero fazer a sobrancelha']) expect(adicionaisRecusados(q), q).toEqual(['sobrancelha']);
+    for (const q of ['quero sobrancelha', 'sobrancelha nao tem horario?', 'nao, so a sobrancelha', 'voces fazem sobrancelha?', 'nao quero so corte, quero sobrancelha tambem']) expect(adicionaisRecusados(q), q).toEqual([]);
+  });
+  it('pede explicação', () => {
+    expect(pedeExplicacaoDe('o que que e barba express, nao sei o que e', 'barb\\w* express')).toBe(true);
+    expect(pedeExplicacaoDe('eu quero saber o que e a barbie express', 'barb\\w* express')).toBe(true);
+    expect(pedeExplicacaoDe('quero barba express', 'barb\\w* express')).toBe(false);
+  });
+  it('atraso contado por outra pessoa (caso Angelo, 23/12)', () => {
+    for (const q of ['o angelo vai atrasar um pouco tudo bem?', 'meu marido vai se atrasar', 'ele vai atrasar 5 min']) expect(clienteAtrasado(q), q).toBe(true);
+    for (const q of ['o juliano vai atrasar?', 'vai atrasar um pouco ai?', 'o senhor vai atrasar?', 'o horario ta atrasado?']) expect(clienteAtrasado(q), q).toBe(false);
+  });
+});
