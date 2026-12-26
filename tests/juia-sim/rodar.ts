@@ -3056,6 +3056,12 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     const r = await turno({ ...base, msg, ai: { intent: 'availability', reply: 'Consigo sim!', updates: {} } })
     checar(`228d "${msg}" encerra sem oferta`, /Sem problema/.test(r.reply) && !/\d{2}:\d{2}|qual dia/i.test(r.reply), r.reply)
   }
+  // Resposta real do Angelo: pode vir já. O serviço é o da falta.
+  for (const intent of ['availability', 'other', 'greeting', 'service_question']) {
+    const r = await turno({ ...base, vagas: { ...base.vagas, [hoje]: ['22:30', '22:45'] }, msg: 'Fala Ju, tudo bem? Viu, consegui cortar agora, não consegui aquela hora, começou a lotar a loja aqui.', ai: { intent, reply: 'Qual serviço você tem interesse?', updates: { date: hoje, asap: true } } })
+    checar(`228h "consegui cortar agora" (${intent}): não pergunta o serviço`, !/Qual serviço/i.test(r.reply) && (r.state?.services || []).join() === 'Corte de cabelo' && !reservou(r), r.reply)
+    console.log('   228h:', r.reply)
+  }
   const r4 = await turno({ ...base, msg: 'Desculpa Ju, tive um imprevisto', ai: { intent: 'other', reply: 'Ok', updates: {} } })
   checar('228e só justificou: resposta empática', /imprevistos acontecem/.test(r4.reply), r4.reply)
   const r5 = await turno({ ...base, msg: 'Quero sim', totalFaltas: 2, bloqueado: true, ai: { intent: 'other', reply: 'Ok', updates: {} } })

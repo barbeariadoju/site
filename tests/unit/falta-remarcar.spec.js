@@ -21,6 +21,8 @@ describe('convite para remarcar depois da falta (v29.442.0)', () => {
   it.each([
     ['Sim', 'sim'], ['Quero', 'sim'], ['Bom dia, quero sim', 'sim'], ['Boa tarde! Pode ser', 'sim'], ['Desculpa, esqueci hoje, quero remarcar', 'sim'],
     ['Pode ser amanhã à tarde?', 'quando'], ['Tem sábado às 10h?', 'quando'], ['Hoje não, pode ser amanhã?', 'quando'], ['Não consegui ir hoje, pode ser terça?', 'quando'],
+    ['🎙️ Fala Ju, tudo bem? Viu, consegui cortar agora, não consegui aquela hora, começou a lotar a loja aqui.', 'quando'],
+    ['Consigo ir agora não consegui antes', 'quando'], ['Posso ir daqui a pouco?', 'quando'], ['Não consigo agora', null], ['Não posso ir agora', null],
     ['Não', 'nao'], ['Não, obrigado', 'nao'], ['Agora não', 'nao'], ['Não quero remarcar', 'nao'], ['Depois eu marco', 'nao'],
     ['Desculpa, não consegui ir hoje', null], ['Tive um imprevisto', null], ['Bom dia', null], ['Não consegui ir', null],
   ])('%s → %s', (msg, esperado) => { expect(respostaFaltaRemarcar(norm(msg))).toBe(esperado); });

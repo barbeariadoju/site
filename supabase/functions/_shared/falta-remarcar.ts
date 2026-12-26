@@ -35,6 +35,8 @@ export const ehTextoFaltaRemarcar = (t: string): boolean => /registramos a sua a
 export const respostaFaltaRemarcar = (q: string): 'nao' | 'sim' | 'quando' | null => {
   const t = String(q || '').replace(/[^\x00-\x7f]/g, ' ').replace(/\s+/g, ' ').trim()
   if (!t) return null
+  // Caso Angelo (26/12): "consegui cortar agora, não consegui aquela hora". Pode vir já; o "não" é do horário perdido.
+  if (/(?<!\b(?:nao|n) )\b(consigo|consegui|posso|da|daria|livre|liberei|liberou)\b[^,.!?;\n]{0,25}\b(agora|daqui a pouco|ja ja|mais tarde)\b(?! (nao|n)[.! ]*$)/.test(t)) return 'quando'
   const quando = /\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|semana|manha|tarde|noite|dia \d{1,2}|\d{1,2}\/\d{1,2}|\d{1,2}\s*(:\s*\d{2}|h\b|hs\b|hrs?\b|h\d{2}|horas?))/.test(t.replace(/\b(bom dia|boa (tarde|noite))\b/g, ' '))
   const nega = /\b(nao|n|nn) (vou |vai )?(quero|querer|precisa|preciso|precisar)\b|\b(agora|hoje|por enquanto|por hora|no momento) (nao|n)\b|\bdeixa (pra|para) (la|depois|outro dia|proxima)\b|\b(depois|mais (pra|para) frente) (eu |te |a gente )?(vejo|marco|remarco|aviso|falo|chamo|ve|marca)\b/.test(t)
     || /^(oi |ola |bom dia |boa tarde |boa noite )?[,.! ]*(nao|n|nn)[,.! ]*(muito )?(obrigad[oa]|valeu|vlw|obg)?[,.! ]*$/.test(t)

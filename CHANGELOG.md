@@ -1,3 +1,9 @@
+## 29.442.1 — "Consegui cortar agora" depois da falta (caso Ângelo, 26/12)
+
+- O Ângelo respondeu ao convite em 10 min: "consegui cortar agora, não consegui aquela hora, começou a lotar a loja". A JuIA
+  ofereceu horário para hoje, mas antes perguntou o serviço, que era o da falta. "Consigo / posso … agora, daqui a pouco, mais
+  tarde" passa a valer como "já disse quando". Cenário 228h do simulador (588 ok, as mesmas 12 falhas antigas).
+
 ## 29.442.0 — Convite para remarcar depois da falta e cliente sem telefone (pedidos do Juliano, 26/12)
 
 **Falta (caso Ângelo, 10:40).** Das 11 faltas listadas desde 20/10, só 1 cliente voltou, e quase nenhum tinha recebido mensagem.
