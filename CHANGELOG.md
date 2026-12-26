@@ -1,3 +1,11 @@
+## 29.441.0 — Parceiro conclui atendimento com sinal (pedido do Juliano, 26/12)
+
+- O Dwight conclui quando o Pix do sinal já foi **confirmado** e ainda há valor a cobrar; a janela diz "Cobre só R$ 25,00".
+  Sinal que o Juliano ainda não conferiu, ou atendimento todo pago adiantado, continua com o Juliano. Migração 252.
+- **Caixa do parceiro:** `refresh_cash_due` não descontava o sinal. Corte de R$ 50 com sinal de R$ 25 e o resto em dinheiro
+  cobraria R$ 50 dele. Corrigido antes de acontecer: nenhum atendimento anterior dele tinha sinal. A parte dele no serviço
+  segue sendo metade do valor cheio.
+
 ## 29.440.0 — Sinal parecia pagamento inteiro no card (caso Micael, 26/12)
 
 - Corte de R$ 50, sinal de R$ 25 no Pix. O card dizia "Pix ✓", "Pix recebido e confirmado" e "Total R$ 50,00": quem está na

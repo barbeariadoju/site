@@ -56,7 +56,11 @@
 
   function abrir(id) {
     aberto = itens.find((x) => x.id === id); if (!aberto) return
+    // v29.441.0 — com sinal confirmado, o parceiro conclui e o aviso diz só o que falta cobrar.
     $('pc-modal-resumo').textContent = `${aberto.customer_first_name} · ${aberto.service_name} · ${brl(aberto.service_price)}`
+    const sinal = Number(aberto.sinal_pago) > 0
+    $('pc-modal-sinal').hidden = !sinal
+    $('pc-modal-sinal').innerHTML = sinal ? `Já pagou sinal de ${brl(aberto.sinal_pago)} no Pix. <b>Cobre só ${brl(aberto.falta_cobrar)}</b> e marque como ele pagou esse restante.` : ''
     document.querySelectorAll('input[name="pc-pag"]').forEach((r) => { r.checked = false })
     $('pc-caixinha').value = ''; $('pc-modal-msg').textContent = ''
     $('pc-modal').hidden = false
