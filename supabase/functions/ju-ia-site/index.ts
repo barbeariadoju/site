@@ -11,6 +11,7 @@ const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{stat
 import { OPCOES_SERVICO_CONVITE, servicoDaResposta } from '../_shared/convite-retorno.ts'
 import { normalizeServiceSet as normalizeServiceFamilies, swapWithinFamily, familiesOf as familiesOfService, splitServiceNames, partesDoCombo } from '../_shared/service-rules.ts'
 import { semEmoji } from '../_shared/sem-emoji.ts'
+import { ehTextoFaltaRemarcar, respostaFaltaRemarcar } from '../_shared/falta-remarcar.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
@@ -2169,6 +2170,17 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // a trava do "horário garantido" (mais abaixo) continua valendo, porque faltasRecentes segue preenchido.
  // v29.341.0 — na 2ª falta o banco bloqueia sozinho (trg_bookings_auto_block_on_no_show): dali em diante só com Pix
  // antecipado. Bloqueio manual com 1 falta (decisão do Juliano, caso Venilson) também ouve a política.
+ // v29.442.0 — quem faltou recebe "Registramos a sua ausência… Quer remarcar?" (function falta-remarcar). A resposta vale para
+ // a última mensagem nossa de hoje, ou para quem só respondeu no dia seguinte (o histórico daqui é só do dia).
+ const ultimaNossaHoje=String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||'')
+ const faltaConvidada=verifiedPhone&&!pediuHumano&&!agendaCheia&&!upcomingBookings.length&&(!ultimaNossaHoje||ehTextoFaltaRemarcar(ultimaNossaHoje))
+  ?faltasRecentes.find((f:any)=>f&&f.absence_msg_at&&f.id!==state?.falta_respondida):null
+ const respFalta=faltaConvidada&&!noticiaDificil(message)?respostaFaltaRemarcar(normalize(message)):null
+ const servicosDaFalta:string[]=(()=>{
+  const nome=String(faltaConvidada?.service_name||'')
+  const partes=services.some((sv:any)=>normalize(sv.name)===normalize(nome))?[nome]:nome.split(' + ')
+  return partes.map((n:string)=>findService(n.trim())?.name).filter(Boolean) as string[]
+ })()
  let totalFaltas=0,bloqueadoF=false
  if(faltaPendente&&!upcomingBookings.length){
   try{const {data:nf}=await supabase.rpc('phone_no_show_count',{p_phone:verifiedPhone});totalFaltas=Number(nf)||0}catch(e){console.error('[ju-ia-site] phone_no_show_count',e)}
@@ -2180,7 +2192,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // cobrança. Pedido de horário segue o fluxo normal. Internação/luto fica com o texto da notícia difícil (v29.303.0).
   const qJ=normalize(message)
   const justifica=/\bdesculp|\bperdao\b|\bfoi mal\b|\bimprevist|\bemergencia|\b(nao|n) (consegui|deu|pude|tive como|fui|vim|cheguei)\b|\besqueci|\bperdi\b|\bdormi\b|\bacordei\b|\bpassei mal\b|\bdoente\b|\bfebre\b|\bonibus\b|\btransito\b|\btrabalho\b|\bservico\b|\baconteceu\b|\bfalt(ei|ou)\b|\bsurgiu\b|\bcomplicou\b|\benrolei\b/.test(qJ)
-  if(justifica&&!extractRequestedTime(message)&&!noticiaDificil(message)){
+  if(justifica&&!respFalta&&!extractRequestedTime(message)&&!noticiaDificil(message)){
    chegadaTratada=true;faltaAcolhida=true
    const nomeJ=firstName(context?.name)
    const saude=/\bpassei mal\b|\bdoente\b|\bfebre\b|\bgripe\b|\bdor de\b|\bmedico\b/.test(qJ)
@@ -2199,13 +2211,35 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const ontemF=somarDiasIso(today(),-1)
   const quandoF=faltaPendente.booking_date===today()?'de hoje':faltaPendente.booking_date===ontemF?'de ontem':`do dia ${formatDateBR(faltaPendente.booking_date)}`
   const nomeF=firstName(context?.name)
-  reply=`${nomeF?`${nomeF}, o`:'O'} seu horário ${quandoF} era às ${String(faltaPendente.start_time).slice(0,5)} e, como ficou sem atendimento, ficou registrado como falta.\n\nEntendo que imprevistos acontecem. Mas aqui eu trabalho só com hora marcada e atendo um cliente por vez: cada horário reservado é um horário que eu deixo de oferecer a outra pessoa, e quando o cliente não vem, a cadeira fica parada e a gente sente bastante. Por isso funciona assim:\n- Remarcação ou cancelamento sem custo com até 24 horas de antecedência.\n- Tolerância de 10 minutos de atraso.${bloqueadoF?`\n- ${totalFaltas>=2?'Como esta já é a segunda falta, a partir de agora o agendamento':'Depois de uma falta, o próximo horário'} é confirmado com pagamento antecipado pelo Pix. Remarcando com 24 horas de aviso, o valor vira crédito para a nova data; sem aviso e sem comparecimento, o valor não é devolvido.`:''}\n\nQuando quiser marcar de novo, é só me chamar por aqui.`
+  reply=`${nomeF?`${nomeF}, o`:'O'} seu horário ${quandoF} era às ${String(faltaPendente.start_time).slice(0,5)} e, como ficou sem atendimento, ficou registrado como falta.\n\nEntendo que imprevistos acontecem. Mas aqui eu trabalho só com hora marcada e atendo um cliente por vez: cada horário reservado é um horário que eu deixo de oferecer a outra pessoa, e quando o cliente não vem, a cadeira fica parada e a gente sente bastante. Por isso funciona assim:\n- Remarcação ou cancelamento sem custo com até 24 horas de antecedência.\n- Tolerância de 10 minutos de atraso.${bloqueadoF?`\n- ${totalFaltas>=2?'Como esta já é a segunda falta, a partir de agora o agendamento':'Depois de uma falta, o próximo horário'} é confirmado com pagamento antecipado pelo Pix. Remarcando com 24 horas de aviso, o valor vira crédito para a nova data; sem aviso e sem comparecimento, o valor não é devolvido.`:''}\n\n${respFalta==='sim'||respFalta==='quando'?'Se estiver de acordo, me diga para qual dia e se prefere de manhã ou à tarde, que eu vejo o horário.':'Quando quiser marcar de novo, é só me chamar por aqui.'}`
   next.falta_avisada=faltaPendente.id;faltaAcolhida=true
   intent='other';handoff=false;actions=[]
   next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
   const psF=Deno.env.get('PUSH_WEBHOOK_SECRET'),urlF=Deno.env.get('SUPABASE_URL')
   if(psF&&urlF)await fetch(`${urlF}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psF},body:JSON.stringify({custom:{title:'Cliente que faltou escreveu',body:`${String(context?.name||body?.whatsapp_name||verifiedPhone)} (falta ${formatDateBR(faltaPendente.booking_date)} às ${String(faltaPendente.start_time).slice(0,5)}): "${String(message).slice(0,120)}". A JuIA explicou a política de falta${bloqueadoF?' e o Pix antecipado':''}.`,url:'/admin-atendimento.html?app=1',tag:`falta-${faltaPendente.id}`}})}).catch(()=>{})
+ }
+ if(faltaConvidada)next.falta_respondida=faltaConvidada.id
+ if(faltaConvidada&&respFalta&&!chegadaTratada){
+  const nomeR=primeiroNome(context?.name,'')
+  const pediuOutroServico=findServicesLoose(message).length>0
+  next.completed=false
+  if(respFalta==='nao'){
+   chegadaTratada=true;faltaAcolhida=true
+   reply=`Sem problema${nomeR?`, ${nomeR}`:''}, obrigado por responder. Quando quiser marcar, é só me chamar por aqui.`
+   intent='other';handoff=false;actions=[]
+   next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+  }else{
+   // O serviço é o da falta, salvo se ele pediu outro.
+   if(!pediuOutroServico&&servicosDaFalta.length){next.services=servicosDaFalta;next.servicos_escolhidos=servicosDaFalta;chosen=servicosDaFalta.map((n:string)=>findService(n)).filter(Boolean)}
+   if(respFalta==='sim'&&!pediuOutroServico&&servicosDaFalta.length&&!/\?/.test(message)){
+    chegadaTratada=true;faltaAcolhida=true
+    reply=`Combinado${nomeR?`, ${nomeR}`:''}. Para qual dia fica melhor (${servicosDaFalta.join(' + ')})? Se preferir de manhã ou à tarde, já me diga junto.`
+    intent='other';handoff=false;actions=[]
+    next.date=null;next.time=null;next.period=null
+   }else if(respFalta==='quando'&&['other','reschedule','cancel'].includes(intent)){intent='availability';handoff=false}
+  }
+  for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
  }
  if(agendaCheia&&!pediuHumano&&!upcomingBookings.length&&!bookingsEmAndamento.length
   &&(['book','availability'].includes(String(intent))||extractRequestedTime(message)||/\b(agend|marca|horario|vaga|encaix|disponi|atende|cort(e|ar)|barba)/.test(normalize(message)))){

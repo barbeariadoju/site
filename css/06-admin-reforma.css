@@ -1052,3 +1052,10 @@ body:has(.admin-modal:not([hidden])) :is(.admin-mobile-nav,.admin-install-tip){d
   .today-meta-head small{grid-column:1/-1}
   .today-meta-head strong{font-size:var(--t-3xl)}
 }
+
+/* v29.442.0 — "Cliente sem telefone" no Balcão e no Novo agendamento (admin-sem-telefone.js) */
+:has(>.sem-telefone-bloco){align-items:start}
+.sem-telefone-bloco{display:grid;gap:8px;align-content:start}
+.sem-telefone-bloco label.sem-telefone-caixa{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:10px;min-height:44px;font-weight:500;cursor:pointer}
+.sem-telefone-bloco label.sem-telefone-caixa input{width:20px;height:20px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--gold)}
+.sem-telefone-bloco.is-marcado input[type=tel]{opacity:.6}

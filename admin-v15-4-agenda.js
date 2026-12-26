@@ -116,7 +116,7 @@
       excluir:`<button class="is-danger" data-delete-booking="${x.id}">Excluir registro</button>`,
       // Reativar cancelado (v28.60.0, caso Kelvin); se o horário já passou, pede um novo (v28.65.1).
       reativar:`<button class="is-primary" data-reactivate="${x.id}" data-past="${notPast?'0':'1'}">Reativar${notPast?'':' (escolher horário)'}</button>`,
-      whats:`<a href="${whatsappLink(x)}" target="_blank" rel="noopener">WhatsApp</a>`,
+      whats:semTelefone(x.customer_phone)?'':`<a href="${whatsappLink(x)}" target="_blank" rel="noopener">WhatsApp</a>`,
       email:x.customer_email?`<a href="${emailLink(x)}">E-mail</a>`:''
     };
     let vista=[],mais=[];
@@ -1053,7 +1053,8 @@
       completionStylePrefill=choice.style_prefill||'';
       completionProfessional=choice.professional_id||null;
     }else{
-      const prompts={no_show:'Registrar ausência?',cancelled:'Cancelar e liberar o horário? O cliente receberá um e-mail de aviso caso tenha e-mail cadastrado.'};
+      const alvoFalta=allBookings.find(x=>x.id===id);
+      const prompts={no_show:semTelefone(alvoFalta?.customer_phone)?'Registrar ausência?':'Registrar ausência? Em cerca de 10 minutos o cliente recebe no WhatsApp um convite para remarcar.',cancelled:'Cancelar e liberar o horário? O cliente receberá um e-mail de aviso caso tenha e-mail cadastrado.'};
       if(prompts[status]&&!await BDJ_UX.confirm(prompts[status]))return;
     }
     const booking=allBookings.find(x=>x.id===id),button=trigger||document.querySelector(`[data-status="${status}"][data-id="${id}"]`),oldText=button?.textContent;
@@ -1122,8 +1123,9 @@ ${data?.email?.error||'Verifique os registros da função.'}`);
   // telefone inválido. Se já marcou aqui, a oferta do WhatsApp se cala sozinha (horário futuro).
   // Qualquer falha cai no aviso antigo: nunca atrapalha o Concluir, que já foi gravado.
   async function offerReturnInChair(id,courtesy){
-    const avisoPesquisa='A pesquisa de satisfação já foi disparada pelo WhatsApp do cliente.';
+    let avisoPesquisa='A pesquisa de satisfação já foi disparada pelo WhatsApp do cliente.';
     const b=allBookings.find(x=>x.id===id),hoje=isoLocal(new Date());
+    if(semTelefone(b?.customer_phone))avisoPesquisa='Cliente sem telefone: nenhuma mensagem foi enviada.';
     const key=phoneKey(b?.customer_phone||'');
     const temFuturo=b&&allBookings.some(x=>x.id!==id&&['pending','confirmed'].includes(x.status)&&x.booking_date>=hoje&&phoneKey(x.customer_phone||'')===key);
     if(!b||courtesy||b.booking_date!==hoje||key.length<10||temFuturo||!b.service_name||!(Number(b.duration_minutes)>0)){

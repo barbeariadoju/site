@@ -38,7 +38,9 @@
   // v29.152.0 — o número gravado com o 55 (13 dígitos, vindo do WhatsApp) saía cru na tela
   // ("5511974845870" ao lado de "(11) 97484-5870" — caso Helder). Tira o 55 e formata
   // também o fixo/8 dígitos locais. Só apresentação: o valor gravado não muda.
-  function formatPhone(p=''){p=phoneDigits(p);if((p.length===13||p.length===12)&&p.startsWith('55'))p=p.slice(2);return p.length===11?`(${p.slice(0,2)}) ${p.slice(2,7)}-${p.slice(7)}`:p.length===10?`(${p.slice(0,2)}) ${p.slice(2,6)}-${p.slice(6)}`:p}
+  // v29.442.0 — código interno do cliente sem telefone (009…, ver admin-sem-telefone.js)
+  function semTelefone(p=''){return /^(55)?0090\d{7}$/.test(phoneDigits(p))}
+  function formatPhone(p=''){p=phoneDigits(p);if(semTelefone(p))return 'Sem telefone';if((p.length===13||p.length===12)&&p.startsWith('55'))p=p.slice(2);return p.length===11?`(${p.slice(0,2)}) ${p.slice(2,7)}-${p.slice(7)}`:p.length===10?`(${p.slice(0,2)}) ${p.slice(2,6)}-${p.slice(6)}`:p}
   // Nº da visita do cliente nessa reserva (pedido do Juliano: saber de cara se é a 1ª/2ª/
   // .../5ª vez ou já é "clientão"). Conta atendimentos CONCLUÍDOS do mesmo telefone antes
   // dessa data/hora + 1 — funciona tanto pra reserva já concluída (foi a Nª visita mesmo)
@@ -167,7 +169,7 @@
   // (busca JS sempre na rede) — o problema é a página que já está aberta há horas.
   // Agora a própria tela confere a versão publicada e se atualiza. Só recarrega quando não
   // há nada aberto na frente do usuário; se houver modal, avisa e espera ele fechar.
-  const ADMIN_VERSION='29.440.0'
+  const ADMIN_VERSION='29.442.0'
   // v29.99.0 — TRAVA ANTI-LOOP. Em 29/08 as versões 29.96 a 29.98 subiram o ADMIN_VERSION
   // aqui e esqueceram o admin-version.json (parado no 29.94.0). Como as duas nunca iam
   // ficar iguais, TODA abertura do painel caía direto no location.reload() e recarregava

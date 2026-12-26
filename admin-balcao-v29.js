@@ -19,6 +19,7 @@
   const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const formatPhoneDisplay = (digits = '') => {
     const d = String(digits).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    if (window.BDJ_SEM_TEL?.interno(d)) return 'Sem telefone'; // v29.442.0
     if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
     if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
     return digits;
@@ -69,6 +70,7 @@
       window.BDJ_LISTA.blocos($('balcao-products'), { abertos });
       updateTotal();
     });
+    window.BDJ_SEM_TEL.montar('balcao-phone', 'balcao-name');
     bindCustomerSearch();
     bindPaymentPicker();
     setDefaultDateTime();
@@ -292,7 +294,7 @@
     box.innerHTML = data.map(c => `<button type="button" data-pick="${c.id}" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-style="${esc(styleOf(c))}"><strong>${esc(c.name)}</strong><small>${esc(formatPhoneDisplay(c.phone))}</small></button>`).join('');
     box.querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => {
       $('balcao-name').value = btn.dataset.name;
-      $('balcao-phone').value = formatPhoneDisplay(btn.dataset.phone);
+      $('balcao-phone').value = window.BDJ_SEM_TEL.interno(btn.dataset.phone) ? btn.dataset.phone : formatPhoneDisplay(btn.dataset.phone);
       // v29.195.0: "Como foi feito" da última vez já preenchido; ele ajusta se mudou
       const styleField = $('balcao-style'); if (styleField) { styleField.value = btn.dataset.style || ''; styleField.dataset.prefill = btn.dataset.style || ''; }
       linkedCustomerId = btn.dataset.pick;
@@ -344,9 +346,8 @@
     // v29.205.1 — o erro leva ao campo: rola até ele, foca e marca (antes o aviso aparecia em cinza
     // ao lado do botão, a milhares de pixels do campo que faltava, e nada acontecia na tela).
     const falhar = (el, texto) => { msg.textContent = texto; msg.classList.add('is-error'); msg.setAttribute('role', 'alert'); if (!el) return; el.setAttribute('aria-invalid', 'true'); const ancora = el.type === 'checkbox' ? $('balcao-services') : (el.closest('label') || el); let aviso = document.getElementById('balcao-field-error'); if (!aviso) { aviso = document.createElement('small'); aviso.id = 'balcao-field-error'; aviso.className = 'field-error'; } aviso.textContent = texto; if (el.type === 'checkbox') ancora.before(aviso); else ancora.append(aviso); el.setAttribute('aria-describedby', 'balcao-field-error'); (el.closest('label') || el.closest('.admin-surface') || el).scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (_) {} }, 350); const limpa = () => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); document.getElementById('balcao-field-error')?.remove(); }; el.addEventListener('input', limpa, { once: true }); el.addEventListener('change', limpa, { once: true }); };
-    const phoneDigits = $('balcao-phone').value.trim().replace(/\D/g, '');
     if (!$('balcao-name').value.trim()) { falhar($('balcao-name'), 'Informe o nome do cliente.'); return false; }
-    if (phoneDigits.length < 10) { falhar($('balcao-phone'), 'Informe um telefone válido, com DDD.'); return false; }
+    { const p = window.BDJ_SEM_TEL.problema('balcao-phone'); if (p) { falhar($('balcao-phone'), p); return false; } }
     // v29.80.0 (pedido do Juliano, 27/08): venda SÓ de produto agora é permitida — o
     // registro entra como "Venda de produtos" (serviço R$0/0min, canal balcão) e o
     // comprovante mostra apenas as linhas de produto.
@@ -363,7 +364,6 @@
     const msg = $('balcao-message');
     const msgPagar = $('balcao-pagar-message');
     const name = $('balcao-name').value.trim();
-    const phone = $('balcao-phone').value.trim();
     const services = selectedServices();
     const products = selectedProducts();
     const date = $('balcao-date').value;
@@ -372,7 +372,9 @@
 
     const saveBtn = $('balcao-confirm');
     saveBtn.disabled = true; saveBtn.textContent = 'Salvando…'; msgPagar.textContent = 'Salvando...';
+    const semTel = window.BDJ_SEM_TEL.marcado('balcao-phone');
     try {
+      const phone = (await window.BDJ_SEM_TEL.resolver(sb, 'balcao-phone')).trim();
       const { data, error } = await sb.rpc('admin_register_walkin_visit', {
         p_customer_name: name,
         p_customer_phone: phone,
@@ -404,8 +406,8 @@
       }
 
       const row = Array.isArray(data) ? data[0] : data;
-      let note = ' Cliente já estava cadastrado — histórico atualizado.';
-      if (row?.is_new_customer) {
+      let note = semTel ? ' Cliente sem telefone: ficou no histórico e nenhuma mensagem foi enviada.' : ' Cliente já estava cadastrado — histórico atualizado.';
+      if (row?.is_new_customer && !semTel) {
         try {
           const { data: wa } = await sb.functions.invoke('send-walkin-welcome', { body: { name, phone } });
           note = wa?.sent
@@ -432,7 +434,7 @@
       // das 20h, só no dia seguinte. Era o caso do Wellington: cliente sai da cadeira sem a
       // conta na mão e a dúvida sobre valores nasce sem nada pra conferir.
       // Falhar aqui não desfaz nada e nem trava a tela: o cron segue como rede de segurança.
-      if (row?.booking_id) {
+      if (row?.booking_id && !semTel) {
         try {
           await sb.functions.invoke('satisfaction-dispatch', { body: { immediate: true, booking_id: row.booking_id, source: 'admin-balcao' } });
         } catch (receiptError) {

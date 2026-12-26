@@ -1,3 +1,28 @@
+## 29.442.0 — Convite para remarcar depois da falta e cliente sem telefone (pedidos do Juliano, 26/12)
+
+**Falta (caso Ângelo, 10:40).** Das 11 faltas listadas desde 20/10, só 1 cliente voltou, e quase nenhum tinha recebido mensagem.
+
+- Marcou "Ausente", o cliente recebe: "Registramos a sua ausência no horário de hoje, às 10:40. Espero que esteja tudo bem com
+  você. Quer remarcar para outro horário?". Function `falta-remarcar`, a cada 5 min (cron 49), migração 253.
+- Sai **10 min depois** da marcação, para dar tempo de desfazer um clique errado. Uma mensagem por atendimento, e só no horário
+  em que o robô pode escrever (nunca domingo nem feriado).
+- Não sai se o cliente já remarcou, já escreveu depois do horário, já falou com o Juliano, ou não pode ser contatado.
+- Na segunda falta a mensagem já avisa que o próximo horário é com Pix antecipado (regra que já existia).
+- A JuIA entende a resposta: "sim" pergunta só o dia, porque o serviço é o da falta; dia e hora seguem no agendamento; "não"
+  encerra com educação. Cenário 228 do simulador.
+
+**Sem telefone (caso Sr. Aurélio).** Ele tinha sido salvo com um número inventado, que pode ser de outra pessoa.
+
+- Caixa "Cliente sem telefone" embaixo do WhatsApp, no Balcão e no Novo agendamento. O banco cria a ficha com um código interno:
+  histórico e faturamento normais, nenhuma mensagem. Migração 254.
+- Na próxima visita, o mesmo nome pergunta "É a mesma pessoa?", para não abrir ficha repetida nem misturar dois xarás.
+- Número de enfeite (99999-9999, 12345678) passa a ser recusado, com a dica de marcar a caixa.
+- Ganhou telefone depois? É só digitar em Clientes, e as mensagens voltam a valer.
+- A ficha e o atendimento de hoje dele foram corrigidos.
+
+Vitest 529 ok. Simulador 584 ok e 12 falhas, as mesmas 12 da versão anterior. No Playwright, `routes.spec.js:19` caiu em 3
+rodadas com "browser has been closed" e passou em todas as outras; as páginas desse teste não mudaram. Causa não identificada.
+
 ## 29.441.0 — Parceiro conclui atendimento com sinal (pedido do Juliano, 26/12)
 
 - O Dwight conclui quando o Pix do sinal já foi **confirmado** e ainda há valor a cobrar; a janela diz "Cobre só R$ 25,00".

@@ -3031,5 +3031,38 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
     console.log('   227b:', r.reply)
   }
 }
+// 228. v29.442.0 — quem faltou recebe "Registramos a sua ausência… Quer remarcar?" (caso Angelo, 26/12/2026). A resposta segue
+// com o serviço da falta, no mesmo dia ou no seguinte (sem histórico).
+{
+  const falta = [{ id: 'f9', booking_date: hoje, start_time: '10:40:00', service_name: 'Corte de cabelo', absence_msg_at: new Date().toISOString() }]
+  const convite = 'Oi, Angelo. Registramos a sua ausência no horário de hoje, às 10:40. Espero que esteja tudo bem com você.\n\nQuer remarcar para outro horário? É só me dizer o dia e se prefere de manhã ou à tarde, que eu vejo para você.'
+  const base = { contexto: ctxCliente('Angelo Teste'), faltas: falta, totalFaltas: 1, history: [{ role: 'assistant', content: convite }], state: { last_question: { kind: 'falta', at: new Date().toISOString() } }, vagas: { [amanha]: ['09:00', '10:00', '14:00', '15:00'], [dia1]: ['09:00', '14:00'] } }
+  for (const [msg, intent] of [['Sim', 'other'], ['Quero sim', 'reschedule'], ['Desculpa, esqueci hoje. Quero remarcar sim', 'reschedule'], ['Pode ser', 'availability']]) {
+    const r = await turno({ ...base, msg, ai: { intent, reply: 'Não encontrei agendamento.', updates: {} } })
+    checar(`228a "${msg}" pergunta o dia e guarda o corte`, /Para qual dia/.test(r.reply) && (r.state?.services || []).join() === 'Corte de cabelo' && !reservou(r), { reply: r.reply, s: r.state?.services })
+    if (msg === 'Sim') {
+      const r2 = await turno({ ...base, msg: 'Amanhã à tarde', state: r.state, history: [...base.history, { role: 'user', content: 'Sim' }, { role: 'assistant', content: r.reply }], ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha, period: 'afternoon' } } })
+      checar('228b depois do dia, mostra horários sem perguntar o serviço', /14:00/.test(r2.reply) && !/Qual serviço/i.test(r2.reply), r2.reply)
+      const r3 = await turno({ ...base, msg: '14:00', state: r2.state, history: [{ role: 'assistant', content: r2.reply }], ai: { intent: 'book', reply: 'Ok.', updates: { time: '14:00' } } })
+      console.log('   228b:', r.reply, '\n        ---', r2.reply, '\n        ---', r3.reply)
+      checar('228b2 escolheu a hora: reserva', reservou(r3), r3.reply)
+    }
+  }
+  for (const intent of ['availability', 'reschedule']) for (const history of [base.history, []]) {
+    const r = await turno({ ...base, history, state: history.length ? base.state : {}, msg: 'Pode ser amanhã à tarde?', ai: { intent, reply: 'Vou ver.', updates: { date: amanha, period: 'afternoon' } } })
+    checar(`228c dia junto (${intent}, ${history.length ? 'mesmo dia' : 'dia seguinte'}): horários do corte`, /14:00/.test(r.reply) && !/Qual serviço|não encontrei/i.test(r.reply), r.reply)
+  }
+  for (const msg of ['Não, obrigado', 'Agora não', 'Não quero remarcar, obrigado', 'Deixa pra próxima']) {
+    const r = await turno({ ...base, msg, ai: { intent: 'availability', reply: 'Consigo sim!', updates: {} } })
+    checar(`228d "${msg}" encerra sem oferta`, /Sem problema/.test(r.reply) && !/\d{2}:\d{2}|qual dia/i.test(r.reply), r.reply)
+  }
+  const r4 = await turno({ ...base, msg: 'Desculpa Ju, tive um imprevisto', ai: { intent: 'other', reply: 'Ok', updates: {} } })
+  checar('228e só justificou: resposta empática', /imprevistos acontecem/.test(r4.reply), r4.reply)
+  const r5 = await turno({ ...base, msg: 'Quero sim', totalFaltas: 2, bloqueado: true, ai: { intent: 'other', reply: 'Ok', updates: {} } })
+  checar('228f 2ª falta: explica o Pix e pede o dia', /pagamento antecipado/.test(r5.reply) && /para qual dia/.test(r5.reply), r5.reply)
+  const r6 = await turno({ ...base, msg: 'Sim', state: { falta_respondida: 'f9' }, history: [{ role: 'assistant', content: 'Posso ajudar em algo mais?' }], ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('228g convite já respondido não volta', !/Para qual dia fica melhor \(/.test(r6.reply), r6.reply)
+  console.log('   228:', [r4, r5, r6].map((x) => x.reply).join('\n        --- '))
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
