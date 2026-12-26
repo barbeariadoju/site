@@ -52,6 +52,7 @@ const catalogo = [
   ['Barba na navalha com toalha quente', 40, 40, 'barba'], ['Barba Express', 25, 30, 'barba'],
   ['Pezinho (acabamento)', 15, 15, 'adicional'], ['Sobrancelha Masculina', 15, 15, 'adicional'],
   ['Depilação nasal (cera quente)', 25, 30, 'adicional'], ['Depilação orelhas', 25, 30, 'adicional'],
+  ['Freestyle (risquinho)', 15, 15, 'adicional'],
   ['Nevou / Platinado', 150, 130, 'quimica'], ['Luzes', 120, 100, 'quimica'], ['Alisamento / Relaxamento', 70, 55, 'quimica'],
   ['Pigmentação Capilar (Tintura)', 50, 40, 'quimica'], ['Pigmentação de Barba', 35, 30, 'pigmentacao'],
 ].map(([name, price, duration_minutes, upsell_tag]) => ({ name, price, duration_minutes, upsell_tag, sales_pitch: '' }))
@@ -79,6 +80,7 @@ type Cenario = {
   reservaErro?: string // create_public_booking_v15 recusa com esta mensagem (ex.: 'Horário indisponível')
   vagasPorDuracao?: (min: number) => string[] // get_available_slots que depende da duração pedida
   parecida?: any // adotar_reserva_numero_parecido: reserva feita com um dígito errado (v29.410.0)
+  agoraLivre?: string // horario_agora: a cadeira está livre nos próximos minutos (v29.443.0)
   fechamento?: Record<string, string> // closing_rule.latest_end por dia esticado pelo Juliano (v29.392.0)
 }
 const turno = async (c: Cenario) => {
@@ -112,6 +114,8 @@ const turno = async (c: Cenario) => {
     get_available_slots_excluding: (a: any) => ((c.vagas || {})[a.p_date] || []).map((t) => ({ slot_time: t + ':00' })),
     extended_close_slot_ok: () => Boolean(c.estendidoOk),
     create_public_booking_v15: () => (c.reservaErro ? { data: null, error: { message: c.reservaErro } } : { data: 'bk-novo', error: null }),
+    horario_agora: () => (c.agoraLivre ? c.agoraLivre + ':00' : null),
+    reservar_agora: () => (c.reservaErro ? { data: null, error: { message: c.reservaErro } } : { data: 'bk-novo', error: null }),
     whatsapp_cancel_booking: (a: any) => ({ data: [{ id: a.p_booking_id, booking_date: dia1, start_time: '08:00:00', service_name: c.cancelado || 'Corte de cabelo' }], error: null }),
     phone_change_booking_service: (a: any) => (c as any).rpcFalha === 'phone_change_booking_service' ? { data: [], error: null } : (() => { const b: any = (c.futuros || []).find((x: any) => x.id === a.p_booking_id) || {}; return { data: [{ ...b, id: a.p_booking_id, service_name: a.p_service_name, service_price: a.p_service_price }], error: null } })(),
     phone_reschedule_booking: (a: any) => ({ data: [{ id: a.p_booking_id, booking_date: a.p_new_booking_date, start_time: a.p_new_start_time + ':00' }], error: null }),
@@ -145,7 +149,7 @@ let ok = 0, falhou = 0
 const checar = (nome: string, cond: boolean, detalhe: any) => {
   if (cond) { ok++; console.log(`  OK   ${nome}`) } else { falhou++; console.log(`  FALHOU ${nome}\n       ${JSON.stringify(detalhe).slice(0, 600)}`) }
 }
-const reservou = (r: any) => r.chamadas.some((x: any) => x.alvo === 'create_public_booking_v15')
+const reservou = (r: any) => r.chamadas.some((x: any) => ['create_public_booking_v15', 'reservar_agora'].includes(x.alvo))
 const cancelou = (r: any) => r.chamadas.some((x: any) => x.alvo === 'whatsapp_cancel_booking')
 const ctxCliente = (nome: string, extra: any = {}) => ({ customer_id: 'c1', name: nome, completed_visits: 3, points: 2, ...extra })
 
@@ -3069,6 +3073,66 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const r6 = await turno({ ...base, msg: 'Sim', state: { falta_respondida: 'f9' }, history: [{ role: 'assistant', content: 'Posso ajudar em algo mais?' }], ai: { intent: 'other', reply: 'Certo.', updates: {} } })
   checar('228g convite já respondido não volta', !/Para qual dia fica melhor \(/.test(r6.reply), r6.reply)
   console.log('   228:', [r4, r5, r6].map((x) => x.reply).join('\n        --- '))
+}
+// 229. v29.443.0 — "consigo cortar agora?" com a cadeira livre: "Pode vir agora" e o aceite reserva (caso Angelo, 26/12/2026).
+{
+  const m0 = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date())) * 60 + new Date().getMinutes()
+  const h5 = (d: number) => { const m = Math.ceil((m0 + d) / 5) * 5; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
+  const livre = h5(5)
+  const convite = 'Oi, Angelo. Registramos a sua ausência no horário de hoje, às 10:40. Espero que esteja tudo bem com você.\n\nQuer remarcar para outro horário?'
+  const falta = { contexto: ctxCliente('Angelo Teste'), totalFaltas: 1, faltas: [{ id: 'f9', booking_date: hoje, start_time: '10:40:00', service_name: 'Corte de cabelo', absence_msg_at: new Date().toISOString() }], history: [{ role: 'assistant', content: convite }] }
+  const vagas = { [hoje]: ['22:30', '22:45'] }
+  const audio = 'Fala Ju, tudo bem? Viu, consegui cortar agora, não consegui aquela hora, começou a lotar a loja aqui.'
+  let oferta: any
+  for (const [msg, intent, updates] of [[audio, 'availability', { date: hoje, asap: true }], [audio, 'other', {}], [audio, 'reschedule', { date: hoje, time: livre }], ['Posso ir agora?', 'other', {}]] as any) {
+    const r = await turno({ ...falta, vagas, agoraLivre: livre, msg, ai: { intent, reply: 'Qual serviço você tem interesse?', updates } })
+    checar(`229a "${msg.slice(0, 40)}" (${intent}): pode vir agora`, r.reply.includes(`Pode vir agora: deixo reservado às ${livre} para Corte de cabelo`) && !/Qual serviço/i.test(r.reply) && !reservou(r), r.reply)
+    oferta ||= r
+  }
+  console.log('   229a:', oferta.reply)
+  const depois = { contexto: ctxCliente('Angelo Teste'), vagas, state: oferta.state, history: [...falta.history, { role: 'user', content: audio }, { role: 'assistant', content: oferta.reply }] }
+  for (const [msg, intent, d] of [['Sim', 'other', 5], ['Pode confirmar', 'book', 5], ['Tô indo', 'other', 5], ['Estou a caminho', 'other', 5], ['Chego em 20 minutos', 'other', 20], [livre, 'availability', 5]] as any) {
+    const r = await turno({ ...depois, msg, ai: { intent, reply: 'Certo.', updates: {} } })
+    const res = r.chamadas.find((x: any) => x.alvo === 'reservar_agora')
+    checar(`229b "${msg}" reserva`, res?.args?.p_start_time === h5(d) && res.args.p_booking_date === hoje && res.args.p_service_name === 'Corte de cabelo' && /Reservado/.test(r.reply), { reply: r.reply, a: res?.args?.p_start_time })
+    if (msg === 'Tô indo') console.log('   229b:', r.reply)
+  }
+  for (const [msg, intent, updates] of [['Não, deixa', 'other', {}], ['Pode ser amanhã?', 'availability', { date: amanha }], ['Quanto custa?', 'other', {}]] as any) {
+    const r = await turno({ ...depois, msg, ai: { intent, reply: 'Certo.', updates } })
+    checar(`229c "${msg}" não reserva`, !reservou(r), r.reply)
+  }
+  const r4 = await turno({ contexto: ctxCliente('Beto Teste'), vagas, agoraLivre: livre, msg: 'Boa tarde, consigo cortar o cabelo agora?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Corte de cabelo'] } } })
+  checar('229d sem falta também', /Pode vir agora/.test(r4.reply), r4.reply)
+  const r5 = await turno({ contexto: ctxCliente('Beto Teste'), vagas, msg: 'Boa tarde, consigo cortar o cabelo agora?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Corte de cabelo'] } } })
+  checar('229e cadeira ocupada: primeiro horário da agenda', /primeiro horário livre é 22:30/.test(r5.reply), r5.reply)
+  const r6 = await turno({ ...depois, msg: 'Sim', reservaErro: 'Este horário ficou indisponível. Escolha outro.', ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('229f tomaram no meio do caminho: oferece o próximo', /22:30/.test(r6.reply) && !/Reservado/.test(r6.reply), r6.reply)
+  console.log('   229:', [r4, r5, r6].map((x) => x.reply).join('\n        --- '))
+}
+// 230. v29.443.0 — revisão de 24 a 26/12/2026: Emerson (não conhece a cidade), Filipe (Natal), Micael ("Bom diaaa"), Jose (emoji).
+{
+  const novo = { contexto: {}, nomeWhats: 'Emerson' }
+  const h = [{ role: 'user', content: 'Quanto tá o corte sinples' }, { role: 'assistant', content: 'O Corte de cabelo custa R$ 50,00 e dura aproximadamente 40 minutos. Se quiser, posso checar um horário para você.' }]
+  const a = await turno({ ...novo, history: h, state: { services: ['Corte de cabelo'] }, msg: 'A barbearia fk próximo do lago', ai: { intent: 'other', reply: 'Você se refere a algum lago específico?', updates: {} } })
+  checar('230a perto do lago: manda o mapa', /maps\.app\.goo\.gl/.test(a.reply) && !/lago específico/.test(a.reply), a.reply)
+  const b = await turno({ ...novo, history: [...h, { role: 'user', content: 'A barbearia fk próximo do lago' }, { role: 'assistant', content: a.reply }], state: a.state, msg: 'Eu não conheço muito Bragança', ai: { intent: 'other', reply: 'Tudo bem!', updates: {} } })
+  checar('230b não conhece Bragança: nada de escala', !/Dwight|Juliano|quem atende/.test(b.reply) && /mapa/.test(b.reply), b.reply)
+  const c = await turno({ contexto: ctxCliente('Filipe Teste'), msg: 'O verdadeiro sentido da data mora no convite simples de amar: estender a mão, pedir ou oferecer perdão, agradecer. Feliz Natal!', ai: { intent: 'other', reply: 'Feliz Natal! Tudo de bom para você e sua família.', updates: {} } })
+  checar('230c Natal com "perdão" não é desculpa', !/Imagina/.test(c.reply) && /Feliz Natal/.test(c.reply), c.reply)
+  const c2 = await turno({ contexto: ctxCliente('Filipe Teste'), msg: 'Me desculpa, feliz natal', ai: { intent: 'other', reply: 'Feliz Natal!', updates: {} } })
+  checar('230c2 desculpa de verdade continua', /Imagina/.test(c2.reply), c2.reply)
+  const d = await turno({ contexto: ctxCliente('Micael Teste'), msg: 'Bom diaaa', ai: { intent: 'other', reply: 'Bom diaaa! Como posso ajudar você?', updates: {} } })
+  checar('230d "Bom diaaa" é bom dia, com o link', (d.reply.match(/bom dia/gi) || []).length <= 1 && !/diaaa/.test(d.reply) && /\/agendar\//.test(d.reply), d.reply)
+  const e = await turno({ contexto: ctxCliente('Jose Teste'), history: [{ role: 'user', content: '1' }, { role: 'assistant', content: 'Que ótimo saber disso! Obrigado pela preferência.\n\nSe puder, deixe sua avaliação no Google (leva menos de um minuto):' }], msg: '👍🙌🙂', ai: { intent: 'other', reply: 'Obrigado pelo retorno.', updates: {} } })
+  checar('230e emoji depois do obrigado: silêncio', e.reply === '', e.reply)
+  // caso Murilo: o risquinho orçado pela foto entra nos horários
+  const hm = [{ role: 'user', content: '📷 Cliente enviou uma foto de referência. Descrição da imagem: degradê alto, desenho geométrico e topo platinado.' }, { role: 'assistant', content: 'O corte custa R$ 50,00, o Freestyle (risquinho) R$ 15,00 e o Nevou / Platinado R$ 150,00. Se quiser, posso checar um horário pra você.' }]
+  const mu = (msg: string) => turno({ contexto: {}, nomeWhats: 'Murilo', history: hm, state: { services: ['Corte de cabelo infantil', 'Nevou / Platinado'], other_person: true, name: 'Guilherme' }, msg, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: amanha } } })
+  const f1 = await mu('Qual data você tem?')
+  checar('230f risquinho da foto entra na conta', (f1.state?.services || []).includes('Freestyle (risquinho)') && (f1.state?.services || []).length === 3, f1.state?.services)
+  const f2 = await mu('Sem o risquinho, qual data você tem?')
+  checar('230g recusou o risquinho: fica fora', !(f2.state?.services || []).includes('Freestyle (risquinho)'), f2.state?.services)
+  console.log('   230:', [a, b, c, d].map((x) => x.reply).join('\n        --- '))
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

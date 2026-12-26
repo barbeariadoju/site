@@ -792,7 +792,9 @@ Deno.serve(async (request: Request) => {
             // reservar: ele acabou de sair da cadeira e está quitando a conta. Dizer "seu
             // horário segue reservado" pra quem já foi atendido soa como se não tivéssemos
             // entendido nada do que aconteceu.
-            const jaAtendido = String(b.status) === 'completed'
+            // v29.443.0 (caso Jose, 24/12): pagou na cadeira, às 14h51, e ouviu que o horário das 14:05 "segue reservado".
+            const agoraPix = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16)
+            const jaAtendido = String(b.status) === 'completed' || `${b.booking_date} ${String(b.start_time).slice(0, 5)}` <= agoraPix
             await sendWhatsapp(phone, jaAtendido
               ? `Recebi, ${nome}! Vou passar pro Juliano conferir o Pix de R$ ${valorAoClienteFmt} e te confirmo por aqui assim que ele validar. Obrigado pela visita!`
               : ehSinal
@@ -2081,7 +2083,16 @@ Deno.serve(async (request: Request) => {
         }
 
         const { data: pendingExperience } = await admin.rpc('find_pending_experience_by_phone', { p_phone: phone })
-        const pending = Array.isArray(pendingExperience) ? pendingExperience[0] : pendingExperience
+        let pending = Array.isArray(pendingExperience) ? pendingExperience[0] : pendingExperience
+        // v29.443.0 — caso Michel (25/12/2026): respondeu "1" ao comprovante 99 h depois (a pesquisa fecha em 96 h) e ouviu
+        // "Você quis dizer o número 1 como alguma opção?". Nota seca vale por 15 dias se a pesquisa foi a nossa última fala.
+        if (!pending && !juiaAwaitingAnswer && /^[12][\s!.,]*$/.test(String(text || '').trim())) {
+          const { data: ultimaSaida } = await admin.from('whatsapp_messages').select('body').eq('phone', phone).eq('direction', 'out').order('created_at', { ascending: false }).limit(1)
+          if (/\*1\* Satisfeito/.test(String(ultimaSaida?.[0]?.body || ''))) {
+            const { data: tardia } = await admin.rpc('find_late_experience_by_phone', { p_phone: phone })
+            pending = Array.isArray(tardia) ? tardia[0] : tardia
+          }
+        }
 
         // v29.90.0 — caso Walter (29/08): o comprovante adiado pelo horário de silêncio saiu
         // às 8h e o "1" dele caiu no pending_reschedule de ONTEM ("não encontrei mais esse

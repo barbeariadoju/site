@@ -12,13 +12,14 @@ import { OPCOES_SERVICO_CONVITE, servicoDaResposta } from '../_shared/convite-re
 import { normalizeServiceSet as normalizeServiceFamilies, swapWithinFamily, familiesOf as familiesOfService, splitServiceNames, partesDoCombo } from '../_shared/service-rules.ts'
 import { semEmoji } from '../_shared/sem-emoji.ts'
 import { ehTextoFaltaRemarcar, respostaFaltaRemarcar } from '../_shared/falta-remarcar.ts'
+import { textoVemAgora, horaDoAceiteAgora } from '../_shared/vem-agora.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
 import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, adicionaisRecusados, pedeExplicacaoDe, recusaEducada, semHoraRecusada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
-import { comLocalizacao } from '../_shared/localizacao.ts'
+import { comLocalizacao, precisaDoCaminho, respostaCaminho } from '../_shared/localizacao.ts'
 import { duvidaDeMudanca } from '../_shared/confirmacao-presenca.ts'
 import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mantemComParceiro, REGRA_EQUIPE } from '../_shared/quem-atende.ts'
 const TEXTO_AGENDA_CHEIA='No momento a agenda está cheia e não tenho horário para oferecer. Agradeço o contato.' // v29.436.0
@@ -2237,7 +2238,11 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     reply=`Combinado${nomeR?`, ${nomeR}`:''}. Para qual dia fica melhor (${servicosDaFalta.join(' + ')})? Se preferir de manhã ou à tarde, já me diga junto.`
     intent='other';handoff=false;actions=[]
     next.date=null;next.time=null;next.period=null
-   }else if(respFalta==='quando'&&['other','reschedule','cancel'].includes(intent)){intent='availability';handoff=false}
+   }else if(respFalta==='quando'){
+    if(['other','reschedule','cancel'].includes(intent)){intent='availability';handoff=false}
+    // v29.443.0: "consigo ir agora" depois da falta é pedido para já, mesmo sem a palavra corte.
+    if(/\bagora\b/.test(normalize(message))&&!extractRequestedTime(message)&&!weekdayDatesMentioned(normalize(message),today()).length&&!/\b(amanha|mais tarde)\b/.test(normalize(message))){intent='availability';next.date=today();next.asap=true;next.time=null;next.period=undefined}
+   }
   }
   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
  }
@@ -4853,6 +4858,41 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    }
   }
  }
+ // v29.443.0 — resposta ao "Pode vir agora" (caso Angelo): "sim", "tô indo", "chego em 20 min". Vale por 30 min e uma vez.
+ const ofertaAgora=state?.agora_oferta
+ next.agora_oferta=null
+ let horaAgora=''
+ if(ofertaAgora&&ofertaAgora.date===today()&&Date.now()-Date.parse(String(ofertaAgora.at||''))<1800000&&!pediuHumano){
+  const servAgora=(Array.isArray(ofertaAgora.services)?ofertaAgora.services:[]).map((n:string)=>findService(n)).filter(Boolean)
+  const citouOutro=findServicesLoose(message).some((s:any)=>!servAgora.some((x:any)=>x.name===s.name))
+  // Já tinha aceitado e só faltava o nome: a mensagem do nome fecha a reserva.
+  const hA=servAgora.length&&!citouOutro?horaDoAceiteAgora(ofertaAgora.aceito&&intent==='book'?'sim':normalize(message),ofertaAgora.time,agoraMinutosSP()):null
+  if(hA){
+   horaAgora=hA
+   next.date=today();next.time=hA;next.services=ofertaAgora.services;chosen=servAgora;next.completed=false
+   intent='book';handoff=false
+  }
+ }
+ // v29.443.0 — caso Murilo (26/12/2026, 10h42): da foto a JuIA orçou corte + risquinho + platinado, ele disse "Por favor!" e os
+ // horários saíram sem o risquinho (15 min e R$ 15 a menos). O que ela mesma orçou da foto entra na conta, uma vez, salvo recusa.
+ {
+  const histF=(Array.isArray(body.history)?body.history:[]).slice(-14)
+  const iFoto=histF.map((h:any)=>h?.role==='assistant'&&/Freestyle \(risquinho\)\D{0,12}R\$/.test(String(h.content||''))).lastIndexOf(true)
+  const veioDeFoto=iFoto>=0&&histF.slice(Math.max(0,iFoto-4),iFoto).some((h:any)=>h?.role==='user'&&/foto de refer/i.test(String(h.content||'')))
+  const falasDepois=veioDeFoto?normalize([...histF.slice(iFoto+1).filter((h:any)=>h?.role==='user').map((h:any)=>String(h.content||'')),message].join('\n')):''
+  const risco=findService('Freestyle (risquinho)')
+  // "Sem o risquinho" cita o serviço e a leitura por palavra o incluía.
+  if(risco&&chosen.length>1&&/\b(sem|nao quero|nao precisa|tira|tirar)\s+(d?[oa]s?\s+|fazer\s+)*(risquinho|risco|desenho|freestyle)s?\b/.test(normalize(message))){
+   chosen=chosen.filter((s:any)=>s.name!==risco.name);next.services=chosen.map((s:any)=>s.name)
+   next.servicos_escolhidos=(Array.isArray(next.servicos_escolhidos)?next.servicos_escolhidos:[]).filter((n:string)=>n!==risco.name)
+   next.risquinho_da_foto=true
+  }else if(veioDeFoto&&risco&&!state?.risquinho_da_foto&&!horaAgora&&!next.completed&&chosen.some((s:any)=>/^corte/i.test(s.name))&&!chosen.some((s:any)=>s.name===risco.name)
+   &&!/\b(sem|nao|tira|so)\b[^.!?\n]{0,25}\b(risc\w*|desenho\w*|freestyle|corte|platinad\w*)\b/.test(falasDepois)){
+   next.services=[...chosen.map((s:any)=>s.name),risco.name];chosen=[...chosen,risco]
+   next.servicos_escolhidos=[...new Set([...(Array.isArray(next.servicos_escolhidos)?next.servicos_escolhidos:[]),risco.name])]
+   next.risquinho_da_foto=true
+  }
+ }
  const pfc=state?.pending_fit_choice
  if(pfc&&pfc.time){
   next.pending_fit_choice=null
@@ -5290,7 +5330,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   if(String(requestedTime).slice(0,5)>agoraHm)next.date=today()
  }
  const effectiveTime=requestedTime||(next.completed?'':next.time||'')
- if(intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&(requestedPeriod||requestedTime)&&next.date&&chosen.length&&!bareBarbaAsk)intent='availability'
+ if(intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&(requestedPeriod||requestedTime)&&next.date&&chosen.length&&!bareBarbaAsk&&!horaAgora)intent='availability'
 
  // Pergunta genérica de disponibilidade ("tem horário agora?", "tem vaga hoje?") não é
  // motivo de handoff — a JuIA sabe checar a agenda sozinha. Sem isso, faltando serviço
@@ -6076,7 +6116,22 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const ownSameDay=!allSlots.length?upcomingBookings.find((b:any)=>b.booking_date===next.date):null
   const fimHojeH=await atendeAteH(supabase,today()) // v29.393.0: dia esticado; v29.425.0: fala 20h/18h no dia normal
   const hojeEncerrado=(()=>{if(next.date!==today())return false;if(encerradoPeloExpediente)return true;const wd=new Date(today()+'T12:00:00-03:00').getUTCDay();const h=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));return h>=fimHojeH})()
-  if(!allSlots.length&&ownSameDay){
+  // v29.443.0 (caso Angelo, 26/12/2026): pediu para vir agora e a cadeira está mesmo livre nos próximos minutos = "pode vir",
+  // em vez do próximo horário da grade, que respeita 15 min de antecedência (11h56 virava 12:30).
+  let vemAgora=''
+  if(next.asap&&next.date===today()&&!requestedTime&&!encerradoPeloExpediente&&!notaOutraPessoa&&!upcomingBookings.some((b:any)=>b.booking_date===today())){
+   const {data:hAg,error:eAg}=await supabase.rpc('horario_agora',{p_duracao:duration})
+   if(eAg)console.error('[ju-ia-site] horario_agora',eAg.message)
+   vemAgora=dentroDaRestricao(duration)(hAg?[String(hAg).slice(0,5)]:[])[0]||''
+  }
+  if(vemAgora){
+   next.asap=false;next.time=null
+   next.agora_oferta={date:today(),time:vemAgora,services:chosen.map((s:any)=>s.name),at:new Date().toISOString()}
+   reply=textoVemAgora(primeiroNome(next.name||context?.name,''),vemAgora,serviceNames)
+   actions=[{label:'Pode confirmar',message:'Pode confirmar'},{label:'Outro horário',message:'Outro horário'}]
+   respostaConferidaNaAgenda=true
+   handoff=false
+  }else if(!allSlots.length&&ownSameDay){
    reply=`Você já está reservado ${emDia(next.date)} às ${String(ownSameDay.start_time).slice(0,5)} (${ownSameDay.service_name}). Se quiser mudar o horário ou o serviço, é só me dizer.`
    actions=[]
    handoff=false
@@ -6845,7 +6900,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // HOJE) e saiu "Reservado! terça às 13:00" — horário que não apareceu em lugar nenhum da conversa. Horário novo
   // neste turno só reserva se veio de algum lugar: escrito pelo cliente agora, oferecido pela JuIA nas últimas
   // mensagens ou numa escolha pendente (pending_fit_choice). Fora disso, pergunta antes de reservar.
-  if(intent==='book'&&next.date&&next.time&&!next.pending_reschedule_booking_id&&String(next.time).slice(0,5)!==String(state?.time||'').slice(0,5)){
+  if(horaAgora&&!next.name&&contextFullName&&!next.other_person)next.name=contextFullName
+  if(horaAgora){intent='book';handoff=false;next.date=today();next.time=horaAgora;next.asap=false;chosen=(next.services||[]).map((n:string)=>findService(n)).filter(Boolean)}
+  if(intent==='book'&&!horaAgora&&next.date&&next.time&&!next.pending_reschedule_booking_id&&String(next.time).slice(0,5)!==String(state?.time||'').slice(0,5)){
    const t5=String(next.time).slice(0,5),hh=Number(t5.slice(0,2)),mi=t5.slice(3,5)
    // "17:30", "17h30", "5:30" (tarde), "18h", "seis horas", "meio dia" — o cliente escreve de muitos jeitos.
    const h12=hh>12?hh-12:hh,porExtenso=['','uma','duas','tres','quatro','cinco','seis','sete','oito','nove','dez','onze','meio dia'][h12]||''
@@ -6874,6 +6931,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    intent='other'
   }
   else if(missing.length){
+   if(horaAgora)next.agora_oferta={...ofertaAgora,aceito:true}
    // v29.43.2 (bateria 18/08): "Para concluir, preciso de seu nome, seu WhatsApp, o servico, a
    // data, o horario." e frio e saiu ate pra "CADE VOCES NAO TO CONSEGUINDO MARCAR NADA". Agora
    // acolhe, diz o que falta em portugues de gente e, se o cliente parece frustrado, reconhece.
@@ -6890,7 +6948,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    else{
     const duration=chosen.reduce((a:number,s:any)=>a+s.duration,0),price=totalOn(chosen,next.date) // v29.155.0: tabela da data
     const selectedProducts=next.products.map((n:string)=>findProduct(n)).filter(Boolean).map((p:any)=>({name:p.name,price:p.price}))
-    const {data:bookingId,error}=await supabase.rpc('create_public_booking_v15',{p_customer_name:next.name,p_customer_phone:phone,p_customer_email:next.email||null,p_service_name:chosen.map((s:any)=>s.name).join(' + '),p_service_price:price,p_duration_minutes:duration,p_booking_date:next.date,p_start_time:next.time,p_notes:next.pedido_na_hora?`Agendado pela JuIA no chat do site. Pediu também ${next.pedido_na_hora}: não coube no horário, avaliar na hora.`:'Agendado pela JuIA no chat do site',p_selected_products:selectedProducts,p_extend_close_minutes:verifiedPhone?60:0})
+    const {data:bookingId,error}=await supabase.rpc(horaAgora?'reservar_agora':'create_public_booking_v15',{p_customer_name:next.name,p_customer_phone:phone,p_customer_email:next.email||null,p_service_name:chosen.map((s:any)=>s.name).join(' + '),p_service_price:price,p_duration_minutes:duration,p_booking_date:next.date,p_start_time:next.time,p_notes:next.pedido_na_hora?`Agendado pela JuIA no chat do site. Pediu também ${next.pedido_na_hora}: não coube no horário, avaliar na hora.`:'Agendado pela JuIA no chat do site',p_selected_products:selectedProducts,p_extend_close_minutes:verifiedPhone?60:0})
     const pedidoNaHora=next.pedido_na_hora?String(next.pedido_na_hora):'';next.pedido_na_hora=undefined
     if(error){
      if(error.message.includes('agenda_cheia')){reply=TEXTO_AGENDA_CHEIA;intent='other';handoff=false;actions=[];next.date=null;next.time=null;next.services=[]}
@@ -7319,7 +7377,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // abertura é fixa; se há pedido em aberto, o resto continua sendo a resposta do modelo.
  // "beleza"/"suave"/"tranquilo" sem "?" são confirmação, não pergunta — ficam de fora.
  // v29.319.0 (caso Thiago): áudio transcrito chega com "🎙️ " na frente, e a saudação é lida a partir do início.
- const saudTexto=normalize(message.trim()).replace(/^[^a-z0-9]+/,'')
+ const saudTexto=normalize(message.trim()).replace(/^[^a-z0-9]+/,'').replace(/([a-z])\1{2,}/g,'$1') // v29.443.0 (caso Micael): "Bom diaaa" é "bom dia"
  // v29.182.0 (caso Amanda, 12/09/2026, 09h59): "Oi, tudo bem? Meu despertador não tocou e por
  // isso não consegui ir. Você ainda tem horário pra hoje?" passava de 60 caracteres e o gate
  // deixava o "tudo bem?" sem resposta — a JuIA foi direto ao "não tenho horário" (seca, na
@@ -7469,7 +7527,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   intent='other';handoff=false;actions=[];next.date=null;next.time=null;next.period=null
  }
  const avisouFalta=/\bdespertador\b|perdi a hora|nao consegui (ir|chegar|vir)|nao deu (pra|para) (ir|vir)|nao pude (ir|vir)|acabei nao (indo|vindo)|tive um imprevisto|\bimprevisto\b|me atrasei|dormi demais|\besqueci\b|passei mal|fiquei doente/.test(normalizedQuestion)
- const pediuDesculpa=/desculp\w*|\bperdao\b|foi mal|mil perdoes/.test(normalizedQuestion)
+ // v29.443.0 — caso Filipe (25/12/2026): mensagem de Natal com "pedir ou oferecer perdão" ouviu "Imagina, sem problema".
+ const mensagemDeFesta=/\b(feliz|bom|santo) natal\b|\bboas festas\b|\bfeliz ano\b|\bprospero ano\b/.test(normalizedQuestion)
+ const pediuDesculpa=/desculp\w*|\bperdao\b|foi mal|mil perdoes/.test(mensagemDeFesta?normalizedQuestion.replace(/\b(pedir|oferecer|dar|do|o|de|e)\b[^.!?\n]{0,20}\bperdao\b|\bperdao\b/g,' '):normalizedQuestion)
  // v29.428.0 — ideia do Juliano (18/12/2026): o "bom dia" solto já leva os dois caminhos, o link da agenda ou seguir por
  // aqui. Só no WhatsApp, só para quem não tem horário marcado, e nunca se a nossa última fala já trouxe o link.
  const convitePeloLink=verifiedPhone&&!upcomingBookings.length&&!bookingsEmAndamento.length&&!/\/agendar\//.test(ultimaFalaJuIA)
@@ -7501,7 +7561,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    // "viu, irmão?" é carinho; "tem como…?", "você pode…?" é pedido. Recusa, viagem e adiamento têm resposta própria.
    &&!/\b(tem|pode|poderia|consegue|da pra|da para|voce|vc|qual|quando|como)\b[^?]{0,40}\?/.test(qd)
    &&!/\b(nao|mas|ferias|viagem|viaj\w*|depois|proxima|outro dia|internad\w*|faleceu)\b/.test(qd)&&qd.length<=220
-  if(soAgradece&&!ausenciaAvisada&&!noticiaTriste&&!jaFezFora&&!lembreteCombinado&&!pediuHumano&&!actions.length&&!['book','cancel','reschedule','change_service','update_products','handoff','join_waitlist'].includes(intent)&&!next.pending_cancel_or_reschedule){
+  if(soAgradece&&!mensagemDeFesta&&!ausenciaAvisada&&!noticiaTriste&&!jaFezFora&&!lembreteCombinado&&!pediuHumano&&!actions.length&&!['book','cancel','reschedule','change_service','update_products','handoff','join_waitlist'].includes(intent)&&!next.pending_cancel_or_reschedule){
    const nomeA=primeiroNome(hasCustomer?String(context?.name||''):String(body?.whatsapp_name||''),'')
    const prox=(Array.isArray(upcomingBookings)?upcomingBookings:[]).filter((b:any)=>b&&['pending','confirmed'].includes(String(b.status||''))).sort((a:any,b:any)=>`${a.booking_date}${a.start_time}`.localeCompare(`${b.booking_date}${b.start_time}`))[0]
    let ate=''
@@ -7859,6 +7919,10 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
   const despedidaPura=q.length<=60&&!pedidoNaFala&&(ackCurto||/^(muito |ok |beleza |show |top )?(obrigad|valeu|brigad|grat[oa]|vou deixar|nao,? obrigad|bom trabalho|otimo dia|otima tarde|boa semana|bom (fds|final de semana|descanso)|um abraco|abraco|abracos|ate (mais|logo|breve|a proxima)|tchau|tmj|fique com deus|deus abencoe|excelente (dia|fds|final de semana))/.test(q))
   // v29.396.0: "ok"/"tranquilo" ao aviso do barbeiro parceiro também é silêncio (só quem prefere o Juliano pede algo).
   const jaFechou=/agradec|obrigad|otimo dia|bom descanso|abraco|ate (mais|logo|breve|la|ja|amanha|daqui a pouco)|desejo|te esperamos|pode vir tranquilo|sera um prazer|prazer em atend|quem vai te atender e ele/.test(lastAssistant)
+  // v29.443.0 (caso Jose, 24/12/2026): "1" e, logo atrás, "👍🙌🙂" renderam dois agradecimentos no mesmo minuto. Emoji
+  // sozinho depois do nosso agradecimento não pede resposta.
+  const emojiDepoisDoObrigado=soEmojiAceno&&(jaFechou||/deixe sua avaliacao no google|que otimo saber disso/.test(lastAssistant))&&!['book','cancel','reschedule'].includes(intent)
+  if(emojiDepoisDoObrigado){reply='';actions=[];handoff=false;intent='other'}
   if(despedidaPura&&jaFechou&&!isQuestion&&intent!=='book'&&intent!=='cancel'&&intent!=='reschedule'){reply='';actions=[];handoff=false;intent='other'}
  }
  // v29.404.0 — quem atende (casos Caue, 08/12, e Douglas, 09/12; regra em _shared/quem-atende.ts). "Não tem com o
@@ -7874,6 +7938,9 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
     const nomeQA=firstName(contextFullName)
     reply=`Combinado${nomeQA?`, ${nomeQA}`:''}. Seu horário ${emDia(String(reservaQA.booking_date).slice(0,10))} às ${String(reservaQA.start_time).slice(0,5)} segue mantido com o Dwight. Te esperamos na Barbearia do Ju.`
     next.pending_reschedule_booking_id=null;next.pending_reschedule_new_date=null;next.pending_reschedule_new_time=null
+    intent='other';actions=[]
+   }else if(precisaDoCaminho(normalizedQuestion)&&!extractRequestedTime(message)&&!['book','reschedule','change_service'].includes(intent)){
+    reply=respostaCaminho((Array.isArray(body.history)?body.history:[]).some((h:any)=>h&&h.role==='assistant'&&/maps\.app\.goo\.gl/.test(String(h.content||''))))
     intent='other';actions=[]
    }else if(pedeJuliano(normalizedQuestion)||perguntaQuemAtende(normalizedQuestion)){
     const diaQA=isoOk(next.date)?next.date:(reservaQA?String(reservaQA.booking_date).slice(0,10):'')

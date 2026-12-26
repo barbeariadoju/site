@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pediuLocalizacao, jaTemLocalizacao, comLocalizacao, localizacaoNoSilencio } from '../../supabase/functions/_shared/localizacao.ts';
+import { pediuLocalizacao, jaTemLocalizacao, comLocalizacao, localizacaoNoSilencio, precisaDoCaminho, respostaCaminho } from '../../supabase/functions/_shared/localizacao.ts';
 
 // v29.275.1 — caso Renan (06/10/2026, 12h02). Textos como o webhook entrega: normalizados.
 const PERGUNTA = 'Hoje às 18:10 está livre. Qual serviço vai ser?\n*1* — Corte de cabelo';
@@ -66,5 +66,14 @@ describe('localizacaoNoSilencio', () => {
   });
   it('conversa comum segue em silêncio', () => {
     expect(localizacaoNoSilencio('voce nao consegue fazer por 40?')).toBeNull();
+  });
+});
+
+describe('quem não sabe chegar recebe o mapa (caso Emerson, 26/12/2026)', () => {
+  it.each(['a barbearia fk proximo do lago', 'fica perto da rodoviaria?', 'eu nao conheco muito braganca', 'nao sou de braganca', 'e longe do centro?'])('%s', (t) => expect(precisaDoCaminho(t)).toBe(true));
+  it.each(['quero marcar proximo da semana que vem', 'e proximo do natal?', 'nao conheco ele', 'qual o proximo horario', 'fica perto das 15h'])('não: %s', (t) => expect(precisaDoCaminho(t)).toBe(false));
+  it('manda o link, sem inventar distância', () => {
+    expect(respostaCaminho(false)).toMatch(/maps\.app\.goo\.gl[\s\S]*Rua Dr\. Antônio da Cruz, 482/);
+    expect(respostaCaminho(true)).not.toMatch(/maps\.app/);
   });
 });

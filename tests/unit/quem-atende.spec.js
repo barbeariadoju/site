@@ -4,6 +4,10 @@ import { julianoAtende, setExcecoesEscala, pedeJuliano, perguntaQuemAtende, mant
 // v29.404.0 — casos Caue (08/12) e Douglas (09/12). Textos já normalizados (sem acento, minúsculos).
 
 describe('quem atende', () => {
+  it('"não conheço" só vale para pessoa (casos Emerson 26/12 e Frei 22/12)', () => {
+    for (const t of ['eu nao conheco muito braganca', 'nao conheco a cidade', 'nao conheco esse corte']) expect(pedeJuliano(t)).toBe(false);
+    for (const t of ['ola ju, nao o conheco, vc estara qual horario?', 'nao conheco o dwight', 'nao conheco ele', 'nao conheco']) expect(pedeJuliano(t)).toBe(true);
+  });
   it('escala do Juliano: ter-sex até 16h30, sábado até 12h', () => {
     expect(julianoAtende('2026-12-10', '16:15')).toBe(true); // quinta
     expect(julianoAtende('2026-12-10', '16:30')).toBe(false);

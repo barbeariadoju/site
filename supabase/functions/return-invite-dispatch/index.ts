@@ -42,6 +42,7 @@ const canonicalPhone=(value='')=>{
   if(digits.length===10||digits.length===11)return `55${digits}`
   return ''
 }
+const cortouFora=(t:string)=>/\b(cortei|cortando|cortar|corte|fiz|fazendo|aparei|raspei)\b[^.!?\n]{0,30}\b(em|n)\s?(outro lugar|outra barbearia|outro barbeiro)\b|\bja cortei\b(?![^.!?]*\b(ai|com voces|com vc|com o ju))/.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())
 const spDate=(ms:number)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms))
 const TEST_PHONE='5599900011234' // Teste Claude — nunca recebe convite real
 
@@ -213,6 +214,14 @@ Deno.serve(async(req:Request)=>{
     const twoDeclines=(lastInvites||[]).length===2&&(lastInvites||[]).every((i:any)=>i.status==='declined')
     if(twoDeclines&&lastInvites![0].sent_at&&new Date(lastInvites![0].sent_at).getTime()>Date.now()-60*24*3600*1000){
       await skip('recusou_2_vezes_seguidas',alvo);continue
+    }
+
+    // v29.443.0 — caso Edigar (26/12/2026): dois dias depois de dizer "acabei cortando em outro lugar" recebeu "já faz
+    // quase um mês do seu corte". Quem avisou que cortou fora não é convidado por este atendimento.
+    {
+      const {data:falas}=await admin.from('whatsapp_messages').select('body').eq('phone',phone).eq('direction','in')
+        .gte('created_at',new Date(Date.now()-15*24*3600*1000).toISOString()).limit(200)
+      if((falas||[]).some((m:any)=>cortouFora(String(m.body||'')))){await skip('cortou_em_outro_lugar',alvo);continue}
     }
 
     // Conversa com o Juliano agora, ou pergunta numerada pendente (pesquisa, confirmação,

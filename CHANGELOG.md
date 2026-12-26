@@ -1,3 +1,25 @@
+## 29.443.0 — "Pode vir agora" e revisão das conversas de 24 a 26/12
+
+**Pode vir agora (caso Ângelo, 26/12, 11h56).** Ele perguntou se podia ir naquela hora, com a agenda livre até 17h30, e só
+conseguiu 12:30: a regra online pede 15 min de antecedência.
+
+- Quem pede "agora" recebe o primeiro início entre 5 e 15 min dali, se couber: "pode vir agora, reservo às 12:05?". Aceita com
+  "sim", "tô indo" ou "chego em 20 min". A oferta vale 30 min.
+- Não oferece com cliente na cadeira (reserva começada e não concluída), bloqueio, dia fechado ou regra do sábado compacto.
+- Migração 255: `horario_agora` e `reservar_agora`, só para as functions. O site continua com os 15 min.
+
+**Corrigido na revisão:**
+
+- Emerson (cliente novo): "não conheço muito Bragança" ouviu a escala dos barbeiros, e "próximo do lago" ouviu "qual lago?".
+  Quem não sabe chegar recebe endereço e mapa, sem distância inventada.
+- Michel: o "1" da pesquisa chegou 99 h depois, e ela fecha em 96 h. Nota seca vale 15 dias, se a pesquisa foi a nossa última fala.
+- Murilo: o risquinho orçado pela foto não entrava na conta dos horários (15 min e R$ 15 a menos).
+- Edigar: disse que cortou em outro lugar e recebeu o convite de retorno dois dias depois. Agora o convite não sai.
+- José: Pix enviado depois do início ouvia "segue reservado"; emoji depois do agradecimento rendia outro agradecimento.
+- Filipe: mensagem de Natal com "perdão" era lida como desculpa. Micael: "Bom diaaa" passa a valer como bom dia.
+
+Cenários 229 e 230 do simulador. Vitest 563 ok, Playwright 114 ok; no simulador, só as mesmas 12 falhas antigas.
+
 ## 29.442.1 — "Consegui cortar agora" depois da falta (caso Ângelo, 26/12)
 
 - O Ângelo respondeu ao convite em 10 min: "consegui cortar agora, não consegui aquela hora, começou a lotar a loja". A JuIA
