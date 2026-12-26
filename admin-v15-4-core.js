@@ -121,6 +121,17 @@
   // Linha única e compacta (texto discreto, sem caixas) com serviço/produtos/total e a(s)
   // forma(s) de pagamento — pedido do Juliano depois que a 1ª versão (3 caixas + chips de
   // pagamento empilhadas) ficou grande demais e obrigava rolar muito com várias entradas.
+  // v29.440.0 — sinal (caso Micael, 26/12/2026): Pix de R$ 25 num corte de R$ 50 aparecia só como "Pix recebido e
+  // confirmado" e parecia tudo pago. Devolve o valor do sinal e o que falta cobrar, ou null quando não é sinal.
+  // Mesma conta do Concluir: líquido − prêmio + produtos + crédito − sinal.
+  function sinalInfo(x){
+    const valor=Number(x.prepay_amount||0);
+    if(!(valor>0)||!x.prepay_declared_at||x.prepay_key==='checkout'||x.courtesy)return null;
+    const s=Number(x.service_price||0);
+    const total=s-Math.min(Number(x.loyalty_discount||0),s)+Number(x.products_price||0)+Number(x.credit_amount||0);
+    if(valor>=total)return null;
+    return {valor,falta:total-valor,confirmado:!!x.prepay_confirmed_at,aberto:x.status==='confirmed'||x.status==='pending'};
+  }
   function priceSummaryHtml(x){
     const s=Number(x.service_price||0),p=Number(x.products_price||0);
     // v29.188.0 — prêmio da fidelidade abatido no card (antes somava o serviço cheio no Total)
@@ -144,8 +155,10 @@
     // v29.162.0 — desconto manual (migration 147): service_price já é o líquido; o card
     // mostra o preço de tabela ao lado e o motivo, pra ele lembrar o que combinou.
     const disc=Number(x.discount_amount||0);
+    const sinal=sinalInfo(x);
+    const sinalHtml=sinal&&sinal.confirmado?` · Sinal pago ${money(sinal.valor)}${sinal.aberto?` · <b>Falta cobrar ${money(sinal.falta)}</b>`:''}`:'';
     const discHtml=disc>0?` · Desconto ${money(disc)}${x.discount_reason?` <i>(${esc(x.discount_reason)})</i>`:''}`:'';
-    return `<small class="admin-price-summary">Serviços ${money(s)}${disc>0?` <i>(tabela ${money(s+disc)})</i>`:''}${ld>0?` · Fidelidade −${money(ld)}${x.loyalty_free_service?` <i>(${esc(x.loyalty_free_service)})</i>`:''}`:''} · Produtos ${money(p)} · <b>Total ${money(s-ld+p)}</b>${pay}${discHtml}${tipHtml}</small>`;
+    return `<small class="admin-price-summary">Serviços ${money(s)}${disc>0?` <i>(tabela ${money(s+disc)})</i>`:''}${ld>0?` · Fidelidade −${money(ld)}${x.loyalty_free_service?` <i>(${esc(x.loyalty_free_service)})</i>`:''}`:''} · Produtos ${money(p)} · <b>Total ${money(s-ld+p)}</b>${sinalHtml}${pay}${discHtml}${tipHtml}</small>`;
   }
   // v29.12.0 — o admin fica aberto o dia inteiro no celular do Juliano e NUNCA recarrega
   // sozinho. Em 11/08/2026 isso custou caro: três correções foram publicadas de manhã e à
@@ -154,7 +167,7 @@
   // (busca JS sempre na rede) — o problema é a página que já está aberta há horas.
   // Agora a própria tela confere a versão publicada e se atualiza. Só recarrega quando não
   // há nada aberto na frente do usuário; se houver modal, avisa e espera ele fechar.
-  const ADMIN_VERSION='29.436.0'
+  const ADMIN_VERSION='29.440.0'
   // v29.99.0 — TRAVA ANTI-LOOP. Em 29/08 as versões 29.96 a 29.98 subiram o ADMIN_VERSION
   // aqui e esqueceram o admin-version.json (parado no 29.94.0). Como as duas nunca iam
   // ficar iguais, TODA abertura do painel caía direto no location.reload() e recarregava

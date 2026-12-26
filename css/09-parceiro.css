@@ -18,6 +18,7 @@
 .parceiro-hora{font-weight:800;font-size:1.25rem;display:grid}
 .parceiro-hora small{font-weight:500;font-size:.85rem;opacity:.8}
 .parceiro-info{display:grid;gap:4px}
+.parceiro-sinal b{color:var(--gold2,#d8b46a)}
 .parceiro-estilo{font-size:.9rem;opacity:.85}
 .parceiro-acao{grid-column:1/-1}
 .parceiro-acao .btn{width:100%;min-height:48px}

@@ -439,6 +439,7 @@ html.admin-loading body:after{content:'Carregando…';position:fixed;inset:0;z-i
 .admin-prepay-dot{margin-left:.35rem}
 .admin-prepay-flag small{display:block;margin-top:.25rem;opacity:.85;font-size:var(--t-xs)}
 .admin-prepay-flag.is-confirmed{background:rgba(47,160,91,.28);border-color:rgba(47,160,91,.7)}
+.admin-prepay-falta{display:block;margin-top:.2rem;color:var(--gold2)}
 .admin-prepay-confirm{display:block;margin:.5rem 0 .2rem;font-size:var(--t-sm);padding:.5rem .9rem}
 
 

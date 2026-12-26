@@ -70,16 +70,17 @@
     // gravava payments.method, só ninguém mostrava (pedido do Juliano, caso Pedro 28/08).
     const paidOnline=(x.payments||[]).find(p=>p&&p.status==='paid'&&p.method);
     const onlineVia=paidOnline?({pix:'Pix',credito:'cartão de crédito',debito:'cartão de débito'}[paidOnline.method]||paidOnline.method):'';
+    const sinal=sinalInfo(x);
     const prepay=x.prepay_declared_at
       ? (x.prepay_confirmed_at
         ? (x.prepay_key==='checkout'
           ? `<span class="admin-prepay-flag is-confirmed" title="Pago pelo Checkout PagBank — confirmação automática">Pago online (PagBank${onlineVia?` · ${onlineVia}`:''}) — automático</span>`
-          : `<span class="admin-prepay-flag is-confirmed" title="Você confirmou o recebimento">Pix recebido e confirmado</span>`)
-        : `<span class="admin-prepay-flag" title="O cliente declarou ter pago por Pix — confira o comprovante">Cliente diz ter adiantado por Pix<br><small>Conferir em: <b>${esc(prepayKeyLabel)}</b></small></span><button type="button" class="btn primary admin-prepay-confirm" data-confirm-prepay="${x.id}">Confirmar que o Pix caiu</button>`)
+          : `<span class="admin-prepay-flag is-confirmed" title="Você confirmou o recebimento">${sinal?`Sinal de ${money(sinal.valor)} recebido no Pix${sinal.aberto?`<b class="admin-prepay-falta">Falta cobrar ${money(sinal.falta)}</b>`:''}`:'Pix recebido e confirmado'}</span>`)
+        : `<span class="admin-prepay-flag" title="O cliente declarou ter pago por Pix — confira o comprovante">${sinal?`Cliente diz ter pago o sinal de ${money(sinal.valor)} por Pix`:'Cliente diz ter adiantado por Pix'}<br><small>Conferir em: <b>${esc(prepayKeyLabel)}</b></small></span><button type="button" class="btn primary admin-prepay-confirm" data-confirm-prepay="${x.id}">Confirmar que o Pix${sinal?` de ${money(sinal.valor)}`:''} caiu</button>`)
       : '';
     // v29.274.9 — o selo do resumo diz a forma de verdade. Pago no crédito pelo Checkout aparecia "Pix ✓" e confundiu o Juliano (Marcelo, 08/10): crédito cai no PagBank em outro prazo.
     const miniForma=x.prepay_key==='checkout'?(paidOnline?({pix:'Pix',credito:'Crédito',debito:'Débito'}[paidOnline.method]||'Pago'):'Pago'):'Pix';
-    const prepayMini=x.prepay_declared_at?`<span class="admin-prepay-dot" title="${x.prepay_confirmed_at?(onlineVia?`Pago online · ${onlineVia}`:'Pix confirmado'):'Pix antecipado declarado'}">${x.prepay_confirmed_at?`${miniForma} ✓`:'Pix'}</span>`:'';
+    const prepayMini=x.prepay_declared_at?`<span class="admin-prepay-dot" title="${x.prepay_confirmed_at?(onlineVia?`Pago online · ${onlineVia}`:'Pix confirmado'):'Pix antecipado declarado'}">${x.prepay_confirmed_at?(sinal?`Sinal ${money(sinal.valor)} ✓`:`${miniForma} ✓`):(sinal?'Sinal a conferir':'Pix')}</span>`:'';
     return `<article class="admin-booking-card ${statusClass(x.status)}" data-booking-card="${x.id}"><button type="button" class="admin-booking-summary" data-toggle-card aria-expanded="false"><span class="admin-booking-time-mini">${x.start_time.slice(0,5)}${x.end_time?`<small class="admin-booking-fim" title="Previsão de término">até ${String(x.end_time).slice(0,5)}</small>`:''}${terminoRealHtml(x)}</span><span class="admin-booking-summary-main"><strong><span class="admin-nome">${esc(x.customer_name)}</span>${prepayMini}${x.club_subscription_id?' <span class="admin-clube-mini" title="Visita coberta pelo Clube do Ju">Clube</span>':''}${x.channel==='porta'?` <span class="admin-clube-mini" title="Chegou sem agendamento e pegou a senha digital pelo QR da parede (v29.241.0)">Porta${x.senha_numero?` · senha ${x.senha_numero}`:''}</span>`:''}</strong>${visitBadgeHtml(x)}${loyaltyBadgeHtml(x)}<small>${esc(x.service_name)}</small>${typeof styleReminderHtml==='function'?styleReminderHtml(x):''}</span><span class="admin-status ${statusClass(x.status)}">${statusLabel(x.status)}</span><span class="admin-booking-summary-total">${total}</span><span class="admin-booking-chevron">⌄</span></button><div class="admin-booking-detail"><div class="admin-booking-detail-inner"><small class="admin-services-full">${esc(x.service_name)}</small><small>${formatPhone(x.customer_phone)} • até ${x.end_time?.slice(0,5)||''} • ${x.duration_minutes} min</small>${benefitChipsHtml(x)}${x.whatsapp_unreachable_at?'<small class="admin-sem-whats" title="A confirmação do agendamento não entrou: o WhatsApp respondeu que este número não existe (v29.208.0, anti-trote). Pode ser trote ou cliente sem WhatsApp: ligue antes.">Número sem WhatsApp: confira antes, pode ser trote</small>':''}${x.alerta_trote?`<small class="admin-sem-whats" title="Rastro anti-trote (v29.307.0): este agendamento veio da mesma internet de uma falta, de um cliente bloqueado ou de uma tentativa barrada. IP de celular é compartilhado: é aviso, não prova.">${esc(x.alerta_trote)}</small>`:''}${prepay}${priceSummaryHtml(x)}${email}${productsHtml(x)}${x.notes?`<em>${esc(x.notes)}</em>`:''}<div class="admin-booking-actions">${actionsHtml}</div></div></div></article>`
   }
   // v29.330.0 — hora real de término (completed_at = hora do Concluir) ao lado da previsão: "terminou 11:40 · 50 min antes".
@@ -208,7 +209,9 @@
       const out=await r.json().catch(()=>({}));
       if(!out.ok){libera();alert(out.message||'Não foi possível confirmar.');return}
       if(!out.avisou)alert('Confirmado! Mas não consegui avisar o cliente pelo WhatsApp — vale mandar uma mensagem manual.');
-      await loadAgendaDay();prepayEmAndamento.delete(id);
+      // v29.440.0 — só redesenhava a lista com os dados velhos: o botão continuava na tela depois de confirmado.
+      await loadBaseData();if(page==='atendimento')renderServiceMode();else if(page==='dashboard')renderDashboard();else{renderCalendar();await loadAgendaDay()}
+      prepayEmAndamento.delete(id);
     }catch(e){console.error(e);libera();alert('Não foi possível confirmar agora.')}
   }
   // v28.65.0 — caso Moisés: o cancelado era 18:00–18:50 e outro cliente entrou das 17:00 às

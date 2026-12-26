@@ -1,3 +1,13 @@
+## 29.440.0 — Sinal parecia pagamento inteiro no card (caso Micael, 26/12)
+
+- Corte de R$ 50, sinal de R$ 25 no Pix. O card dizia "Pix ✓", "Pix recebido e confirmado" e "Total R$ 50,00": quem está na
+  cadeira entendia que estava tudo pago. Agora diz "Sinal R$ 25,00 ✓", "Sinal de R$ 25,00 recebido no Pix" e "Falta cobrar
+  R$ 25,00". Pix do valor inteiro continua como era. A conta é a mesma do Concluir (`sinalInfo` no core).
+- Antes de confirmar, o card e o botão já dizem que o Pix é do sinal e de quanto é.
+- Tela do parceiro: mostrava "R$ 50,00" e "Sinal pago antes". Passa a dizer o sinal e o que falta cobrar (migração 251).
+  Quem conclui atendimento com sinal continua sendo o Juliano.
+- Achado no caminho: depois de "Confirmar que o Pix caiu", a tela redesenhava com dados velhos e o botão continuava lá.
+
 ## 29.439.1 — "Não precisa por hora" ouvia oferta de horário (caso Gabriel, 24/12)
 
 - Oferecemos sábado para o pai dele; às 11h09, "Olá tudo bem? Obrigado pelo retorno, não precisa por hora" ouviu "Consigo te

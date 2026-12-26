@@ -48,6 +48,7 @@
       return `<article class="parceiro-item${feito ? ' is-feito' : ''}">
         <div class="parceiro-hora">${esc(String(b.start_time).slice(0, 5))}<small>até ${esc(String(b.end_time || '').slice(0, 5))}</small></div>
         <div class="parceiro-info"><strong>${esc(b.customer_first_name)}</strong><span>${esc(b.service_name)} · ${brl(b.service_price)}</span>
+        ${Number(b.sinal_pago) > 0 && !feito ? `<span class="parceiro-sinal">Já pagou sinal de ${brl(b.sinal_pago)}. <b>Falta cobrar ${brl(b.falta_cobrar)}</b></span>` : ''}
         ${b.style_preferences ? `<span class="parceiro-estilo">Como foi feito: ${esc(b.style_preferences)}</span>` : ''}</div>
         <div class="parceiro-acao">${acao}</div></article>`
     }).join('')
