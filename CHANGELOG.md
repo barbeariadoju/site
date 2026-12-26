@@ -1,3 +1,10 @@
+## 29.444.0 — Fidelidade mantida para um cliente, como exceção (pedido do Juliano, 26/12)
+
+- O Ângelo tinha 8 pontos antes de o programa ser zerado (16/12) e perguntou por eles. O Juliano devolveu o saldo e somou o corte
+  de hoje. Para todos os outros o programa continua encerrado.
+- Tabela `loyalty_excecoes` (migração 256): só quem está nela volta a somar no Concluir e a ouvir o saldo da JuIA. Vale a regra
+  de antes: 10 pontos dão um serviço por conta da casa, uma única vez. Cenário 231 do simulador.
+
 ## 29.443.0 — "Pode vir agora" e revisão das conversas de 24 a 26/12
 
 **Pode vir agora (caso Ângelo, 26/12, 11h56).** Ele perguntou se podia ir naquela hora, com a agenda livre até 17h30, e só

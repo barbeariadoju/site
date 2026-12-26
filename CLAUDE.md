@@ -213,6 +213,7 @@ Se uma auditoria apontar estes itens como pendência, a auditoria está errada.
 - **🔴 FIDELIDADE ZERADA PARA TODOS em 16/12/2026 (v29.420.0, pedido do Juliano):** não há mais pontos nem prêmio, nem para
   quem tinha saldo (a regra de completar até 31/03/2027 acabou). Cópia em `loyalty_*_bkp_20261216`. JuIA responde só "no momento
   não trabalha com programa de pontos", sem anunciar o fim. Não religar o acúmulo nem citar fidelidade.
+  **Única exceção (Juliano, 26/12/2026, v29.444.0):** quem está na tabela `loyalty_excecoes` (hoje só o Ângelo) segue somando até os 10.
 - **🔴 O CLUBE DO JU FOI ENCERRADO em 15/12/2026 (v29.419.0, pedido do Juliano; a MEI fecha e o PagBank sai do CNPJ).**
   Vendas, planos e cron desligados; site e JuIA dizem só que "não há plano de assinatura", sem anunciar o fim. Não
   reabrir, não sugerir de volta e não citar em conteúdo. A regra abaixo fica como histórico.

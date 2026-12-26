@@ -146,7 +146,8 @@ const firstName=(value:any)=>primeiroNome(value,'cliente')
 // (mesma data do loyalty_fim_do_acumulo() no banco, migration 201).
 const FIDELIDADE_FIM_TXT='31 de março de 2027' // por extenso: a troca de datas do fim da função vira dd/mm em "quarta (31/03)"
 // v29.420.0 (Juliano, 16/12/2026): fidelidade zerada para TODOS, sem prazo; o banco (migration 244) não credita mais.
-const fidelidadeAberta=()=>Date.now()<Date.parse('2026-12-16T00:00:00-03:00')
+// v29.444.0 (Juliano, 26/12/2026): exceção por cliente, na tabela loyalty_excecoes (só quem ele autorizar).
+const fidelidadeAberta=(ctx?:any)=>ctx?.fidelidade_excecao===true||Date.now()<Date.parse('2026-12-16T00:00:00-03:00')
 // v29.51.0 — caso Stevan (19/08): "com 43 horários" expõe agenda vazia pro cliente.
 // NUNCA dizer quantidade de horários nem despejar a lista inteira: amostra espalhada
 // de até 4 (mesmo padrão do v29.43.0) e o cliente responde qualquer horário.
@@ -3231,15 +3232,20 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  const perguntaSeRecomeca=falaDePontos&&/\b(mais (10|dez|pontos|um|outro)|outros? (10|dez|premio|corte gratis)|outra vez|de novo|novamente|recomec\w+|comeca\w* (tudo |a contar |a juntar )?(de novo|do zero|outra)|continu\w+ (a )?(junt|pontu|acumul|valendo)\w*|volt\w+ a (junt|pontu|cont)\w+|zer(a|ou|ar|ado)|depois (do|que) .{0,25}(premio|ganh\w+)|proximo premio|sempre que)\b/.test(normalizedQuestion)
  const temHistoricoDePontos=points>0||rewards>0||Number(context?.completed_visits||0)>=10
  // v29.420.0 (16/12/2026): fidelidade zerada para todos; a explicação "uma vez só" só vale para quem ainda tem prêmio.
- if((/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)||perguntaSeRecomeca)&&!fidelidadeAberta()&&!pediuHumano&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
+ if((/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)||perguntaSeRecomeca)&&!fidelidadeAberta(context)&&!pediuHumano&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
   // sem isso o modelo respondeu "é só continuar juntando!" no simulador (130a)
   reply=`${customerFirstName?customerFirstName+', n':'N'}o momento a barbearia não trabalha com programa de pontos.`
+  intent='faq';handoff=false;actions=[]
+ }
+ else if(context?.fidelidade_excecao===true&&!perguntaSeRecomeca&&!pediuHumano&&/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
+  // o modelo tem a regra geral ("não existe programa"); para a exceção quem responde é o saldo do banco
+  reply=rewards>0?`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar.`:`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${Math.max(0,10-points)} para um serviço por nossa conta.`
   intent='faq';handoff=false;actions=[]
  }
  else if(perguntaSeRecomeca&&context?.customer_id&&temHistoricoDePontos&&!pediuHumano){
   const regra='O serviço por nossa conta é um agradecimento pelos seus 10 primeiros atendimentos e é oferecido uma única vez por cliente, por isso a contagem não recomeça depois dele.'
   const saldo=rewards>0?`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar. `
-   :points>0&&fidelidadeAberta()?`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${Math.max(0,10-points)} para um serviço por nossa conta. `
+   :points>0&&fidelidadeAberta(context)?`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${Math.max(0,10-points)} para um serviço por nossa conta. `
    :`${customerFirstName}, `
   const corpo=saldo.endsWith(', ')?regra.charAt(0).toLowerCase()+regra.slice(1):regra
   reply=`${saldo}${corpo} Será sempre um prazer receber você na Barbearia do Ju.`
@@ -3260,8 +3266,8 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // faço aqui". A JuIA responde só o saldo; nunca fala em encerramento, "último prêmio" nem prazo.
   if(!knownPhone){reply='No momento a barbearia não trabalha com programa de pontos.'} // v29.420.0: fidelidade zerada 16/12
   else if(!context?.customer_id){reply='No momento a barbearia não trabalha com programa de pontos.'}
-  else if(rewards>0){reply=`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar.${points>0&&fidelidadeAberta()?` Além disso, está com ${points} de 10 pontos.`:''}`}
-  else if(points>0&&fidelidadeAberta()){
+  else if(rewards>0){reply=`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar.${points>0&&fidelidadeAberta(context)?` Além disso, está com ${points} de 10 pontos.`:''}`}
+  else if(points>0&&fidelidadeAberta(context)){
    const missing=Math.max(0,10-points)
    reply=`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${missing} para um serviço por nossa conta.`
   }
@@ -7148,7 +7154,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       const loyaltyNote=!(verifiedPhone&&hasCustomer)||next.other_person?'':
         rewardApplied&&freedService?(loyaltyRemaining.length?` Boa notícia: seu ${freedService.name} ${next.date===today()?'de hoje':'desse dia'} é por nossa conta, nosso agradecimento pelos seus 10 primeiros atendimentos. Você paga só ${loyaltyRemaining.map((s:any)=>s.name).join(' + ')}.`:` Boa notícia: seu ${freedService.name} ${next.date===today()?'de hoje':'desse dia'} é por nossa conta, nosso agradecimento pelos seus 10 primeiros atendimentos. Obrigado pela preferência.`):
         rewards>0?` A propósito, você já tem ${rewards} serviço(s) por nossa conta pela fidelidade. É só avisar quando quiser usar.`:
-        !fidelidadeAberta()||points<=0?'':
+        !fidelidadeAberta(context)||points<=0?'':
         // v29.189.0 — 1 ponto por serviço (combo do catálogo = 1 item de `chosen`): fecha o cartão quando os pontos + os serviços deste agendamento chegam a 10
         points+chosen.length>=10?` E esse atendimento completa os seus 10 primeiros: como agradecimento, o próximo serviço é por nossa conta, uma única vez.`:
         // v29.313.0 (Juliano, 28/10, print do Marcelo): o encerramento do programa ele mesmo comunica, na

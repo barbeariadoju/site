@@ -3134,5 +3134,15 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('230g recusou o risquinho: fica fora', !(f2.state?.services || []).includes('Freestyle (risquinho)'), f2.state?.services)
   console.log('   230:', [a, b, c, d].map((x) => x.reply).join('\n        --- '))
 }
+// 231. v29.444.0 — exceção da fidelidade (Juliano, 26/12/2026): só quem está em loyalty_excecoes ouve saldo.
+{
+  const ex = { points: 9, fidelidade_excecao: true }
+  const p1 = await turno({ msg: 'Quantos pontos de fidelidade eu tenho?', ai: { intent: 'loyalty', reply: 'Não trabalhamos com programa de pontos.' }, contexto: ctxCliente('Angelo Teste', ex) })
+  checar('231a exceção: diz o saldo', /9 de 10 pontos\. Faltam 1/.test(p1.reply), p1.reply)
+  const p2 = await turno({ msg: 'Quantos pontos de fidelidade eu tenho?', ai: { intent: 'loyalty', reply: 'Vou ver.' }, contexto: ctxCliente('Paulo Teste', { points: 9 }) })
+  checar('231b os outros: sem programa', /não trabalha com programa de pontos/.test(p2.reply), p2.reply)
+  const p3 = await turno({ msg: 'Quantos pontos eu tenho?', ai: { intent: 'faq', reply: 'Vou ver.' }, contexto: ctxCliente('Angelo Teste', { points: 0, rewards_available: 1, fidelidade_excecao: true }) })
+  checar('231c exceção com prêmio', /1 serviço\(s\) por nossa conta/.test(p3.reply), p3.reply)
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
