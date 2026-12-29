@@ -81,6 +81,8 @@ type Cenario = {
   vagasPorDuracao?: (min: number) => string[] // get_available_slots que depende da duração pedida
   parecida?: any // adotar_reserva_numero_parecido: reserva feita com um dígito errado (v29.410.0)
   agoraLivre?: string // horario_agora: a cadeira está livre nos próximos minutos (v29.443.0)
+  diasExtras?: string[] // dias_abertos_extra: segunda fixa, dia avulso (v29.445.0)
+  abreExtra?: string // hora em que o dia extra abre (schedule_blocks), ex.: '14:00:00'
   fechamento?: Record<string, string> // closing_rule.latest_end por dia esticado pelo Juliano (v29.392.0)
 }
 const turno = async (c: Cenario) => {
@@ -90,7 +92,8 @@ const turno = async (c: Cenario) => {
     services: () => catalogo, service_price_changes: () => [], products: () => [], marketing_memory: () => [],
     schedule_blocks: (q) => q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'all_day' && f[2] === true)
       ? (c.fechados || []).map((d) => ({ block_date: d, reason: 'Viagem do Juliano' }))
-      : q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'source' && f[2] === 'manual') ? (c.bloqueiosHoje || []) : [],
+      : q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'source' && f[2] === 'manual') ? (c.bloqueiosHoje || [])
+      : c.abreExtra && q.filtros?.some((f: any) => f[1] === 'all_day' && f[2] === false) ? [{ start_time: '08:00:00', end_time: c.abreExtra }] : [],
     customer_benefits: () => [], site_chat_messages: () => null, conversation_leads: () => null,
     customer_profiles: () => [], whatsapp_attribution: () => [],
     bookings: (q) => q.op === 'select' ? (q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'status' && f[2] === 'completed') ? (c.concluidos || [])
@@ -104,6 +107,7 @@ const turno = async (c: Cenario) => {
     whatsapp_messages: () => (c.jaConvidadoIG ? [{ id: 'm1' }] : []),
   }
   respostas.rpc = {
+    dias_abertos_extra: () => (c.diasExtras || []).map((d) => ({ dia: d })),
     get_customer_commercial_context: () => c.contexto || {},
     phone_upcoming_bookings: () => c.futuros || [],
     phone_current_bookings: () => c.emAndamento || [],
@@ -2050,6 +2054,7 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
 // já tem continua garantido e não volta como "novidade".
 {
   const sabadoAntes = somar(segunda, -2)
+  const terca = somar(segunda, 1) // v29.445.0: rodando numa terça, a "terca" global é hoje e vinha antes da segunda
   const temSabado = sabadoAntes >= hoje && new Date(sabadoAntes + 'T12:00:00Z').getUTCDay() === 6
   const [, ms, ds] = segunda.split('-')
   const vagas: Record<string, string[]> = { [terca]: ['08:30', '09:00', '14:00', '17:00'], [somar(terca, 1)]: ['10:00'] }
@@ -3143,6 +3148,50 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('231b os outros: sem programa', /não trabalha com programa de pontos/.test(p2.reply), p2.reply)
   const p3 = await turno({ msg: 'Quantos pontos eu tenho?', ai: { intent: 'faq', reply: 'Vou ver.' }, contexto: ctxCliente('Angelo Teste', { points: 0, rewards_available: 1, fidelidade_excecao: true }) })
   checar('231c exceção com prêmio', /1 serviço\(s\) por nossa conta/.test(p3.reply), p3.reply)
+}
+// 232. v29.445.0 — revisão de 26 a 29/12/2026: Fabio (navalha), Alves (só barba), Guilherme (uma criança desistiu), Alessio (quando
+// abre), Thia (antes de abrir), Luiz ("3" = só a barba) e a segunda fixa. Nomes fictícios.
+{
+  const fut = [{ id: 'b232', booking_date: amanha, start_time: '17:00:00', service_name: 'Sobrancelha Masculina + Corte + Barba Express', status: 'confirmed' }]
+  const base = { contexto: ctxCliente('Fausto Teste'), futuros: fut, vagas: { [amanha]: ['17:00'] } }
+  const a = await turno({ ...base, msg: 'Prefiro na navalha\nPode ser?', ai: { intent: 'change_service', reply: 'Qual serviço você quer no lugar?', updates: {} } })
+  checar('232a navalha no lugar da Express: proposta pronta', /navalha com toalha quente/.test(a.reply) && /Sobrancelha/.test(a.reply) && /R\$ \d+,00/.test(a.reply) && /sim ou não/.test(a.reply) && !/Barba Express/.test(a.reply), a.reply)
+  const a2 = await turno({ ...base, msg: 'Quero tudo isto com a barba na navalha', state: a.state && { ...a.state, pending_change_service_new_name: null, pending_change_service_composed: null }, ai: { intent: 'other', reply: 'Combinado!', updates: {} } })
+  checar('232b "tudo isto com a barba na navalha"', /navalha com toalha quente/.test(a2.reply) && /sim ou não/.test(a2.reply), a2.reply)
+  const a3 = await turno({ ...base, msg: 'Sim', state: a.state, history: [{ role: 'assistant', content: a.reply }], ai: { intent: 'other', reply: 'Ok', updates: {} } })
+  checar('232c o sim grava a troca', a3.chamadas.some((x: any) => x.alvo === 'phone_change_booking_service' && /navalha/.test(x.args?.p_service_name) && /Sobrancelha/.test(x.args?.p_service_name)), a3.reply)
+  const a4 = await turno({ ...base, msg: 'A barba é na navalha?', ai: { intent: 'faq', reply: 'A Barba Express é feita só na máquina.', updates: {} } })
+  checar('232d pergunta não vira troca', !/Posso confirmar/.test(a4.reply), a4.reply)
+
+  const n = { contexto: {}, nomeWhats: 'Aldo', vagas: { [amanha]: ['10:00', '18:00'] } }
+  const b = await turno({ ...n, msg: '🎙️ Pra fazer barba, viu? É esse valor mesmo?', state: { services: ['Corte + Barba Express'], date: amanha, time: '18:00', name: 'Aldo' }, history: [{ role: 'assistant', content: 'Corte + Barba Express sai *R$ 80,00*. Me diz seu nome que eu já deixo reservado pra você.' }], ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Barba Express'] } } })
+  checar('232e só barba tira o corte', JSON.stringify(b.state?.services) === '["Barba Express"]' && !/Corte \+/.test(b.reply), [b.reply, b.state?.services])
+  const b2 = await turno({ ...n, msg: '🎙️ Eu quero cortar minha... fazer minha barba com você. Tem amanhã às 18h?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { services: ['Corte de cabelo', 'Barba Express'], date: amanha, time: '18:00' } } })
+  checar('232f fala cortada: só barba', !/Corte/.test(b2.reply), [b2.reply, b2.state?.services])
+  const b3 = await turno({ ...n, msg: '🎙️ Não tá marcado, viu? Não fecha não, viu? Que eu tô aqui no carro, fazendo o último corte, aí eu vou aí, tá bom?', state: { services: ['Barba Express'], servicos_escolhidos: ['Barba Express'], date: amanha, time: '18:00', name: 'Aldo' }, history: [{ role: 'assistant', content: 'Sim, amanhã às 18:00 está livre para Barba Express (aproximadamente 25 min). Quer que eu reserve?' }], ai: { intent: 'other', reply: 'Certo.', updates: {} } })
+  checar('232g "aí eu vou aí" aceita a oferta', reservou(b3), b3.reply)
+
+  const fg = [{ id: 'b233', booking_date: amanha, start_time: '14:30:00', service_name: 'Corte de cabelo infantil + Corte de cabelo infantil', status: 'confirmed' }]
+  const g = await turno({ contexto: ctxCliente('Gilson Teste'), futuros: fg, state: { group_kids: 2 }, msg: 'Vai ser somente o meu filho, a outra criança não vai poder ir', ai: { intent: 'change_service', reply: 'Qual serviço no lugar?', updates: {} } })
+  checar('232h uma criança desistiu: metade', /uma pessoa só/.test(g.reply) && !/grupo/.test(g.reply) && g.state?.pending_change_service_new_name === 'Corte de cabelo infantil', g.reply)
+
+  const l = await turno({ ...n, msg: '3', state: { pending_service_pick: { at: new Date().toISOString() }, date: amanha, time: '10:00', name: 'Aldo' }, history: [{ role: 'assistant', content: 'Qual serviço você quer marcar?\n*1* — Só o corte\n*2* — Corte + barba\n*3* — Só a barba' }], ai: { intent: 'availability', reply: 'Ok', updates: {} } })
+  checar('232m "3" (só a barba): avisa que é só na máquina', /só na máquina/.test(l.reply), l.reply)
+
+  // segunda fixa
+  const prox = (wd: number, k = 0) => { let d = amanha; while (new Date(d + 'T12:00:00Z').getUTCDay() !== wd) d = somar(d, 1); return somar(d, 7 * k) }
+  const segs = [0, 1, 2, 3].map((k) => prox(1, k))
+  const sx = { ...n, diasExtras: segs, abreExtra: '14:00:00', vagas: { [segs[0]]: ['14:00', '15:00'], [amanha]: ['10:00'] } }
+  const s1 = await turno({ ...sx, msg: 'Qual o horário de funcionamento?', ai: { intent: 'faq', reply: 'Atendemos.', updates: {} } })
+  checar('232i funcionamento com a segunda', !/segunda a barbearia não abre/.test(s1.reply), s1.reply)
+  const s2 = await turno({ ...sx, msg: 'Gostaria de saber quando a barbearia vai abrir após o natal?', ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('232j quando abre: dia e horário', /atendemos das \d/.test(s2.reply), s2.reply)
+  const s3 = await turno({ ...sx, msg: 'As 13hs não teria horário?', state: { services: ['Corte de cabelo'], date: segs[0], name: 'Aldo' }, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: segs[0], time: '13:00' } } })
+  checar('232k antes de abrir não é "ocupado"', /abrimos às 14h/.test(s3.reply) && !/ocupado/.test(s3.reply), s3.reply)
+  const dom = prox(0)
+  const s4 = await turno({ ...sx, msg: 'Tem horário domingo?', state: { services: ['Corte de cabelo'], name: 'Aldo' }, ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dom } } })
+  checar('232l domingo fechado: segunda a sábado', !/terça a sábado/.test(s4.reply), s4.reply)
+  console.log('   232:', [a, a2, a3, a4, b, b2, b3, g, s1, s2, s3, s4].map((x) => x.reply).join('\n        --- '))
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

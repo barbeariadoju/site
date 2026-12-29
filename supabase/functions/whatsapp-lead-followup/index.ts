@@ -210,7 +210,7 @@ Deno.serve(async (request: Request) => {
   // tratada no whatsapp-webhook, nunca cria agendamento sozinho aqui.
   const { data: waitlistOffers, error: waitlistOffersError } = await admin
     .from('waitlist')
-    .select('id, customer_name, customer_phone, service_name, offered_date, offered_start_time')
+    .select('id, customer_name, customer_phone, service_name, offered_date, offered_start_time, created_at')
     .eq('status', 'avisado')
     .not('offered_date', 'is', null)
     .not('offered_start_time', 'is', null)
@@ -228,6 +228,17 @@ Deno.serve(async (request: Request) => {
       // filtra, migração 176) e a mensagem diz o que acontece no "sim": o horário dele é passado pra mais
       // cedo, não vira um segundo agendamento.
       const chaveOf = String(offer.customer_phone || '').replace(/\D/g, '').slice(-8)
+      // v29.445.0 — caso Rafael (28/12/2026, 17h00): entrou na lista às 9h, marcou para o dia seguinte e às 17h ouviu "Vagou um horário
+      // hoje às 17:05". Quem marcou outro dia DEPOIS de entrar na lista já está resolvido; e vaga em menos de 20 min não se oferece.
+      const { data: marcouDepois } = await admin.from('bookings').select('id').eq('phone_key', chaveOf)
+        .gte('booking_date', todayBRTOffer).neq('booking_date', offer.offered_date).in('status', ['pending', 'confirmed'])
+        .gt('created_at', offer.created_at).limit(1)
+      const emCima = Date.parse(`${String(offer.offered_date).slice(0, 10)}T${timeLabel}:00-03:00`) - Date.now() < 20 * 60000
+      if ((marcouDepois && marcouDepois.length) || emCima) {
+        await admin.from('waitlist').update({ status: marcouDepois && marcouDepois.length ? 'expirado' : 'esperando', offered_date: null, offered_start_time: null, notified_at: null, updated_at: new Date().toISOString() }).eq('id', offer.id)
+        waitlistOfferSkipped++
+        continue
+      }
       const { data: jaNoDia } = await admin.from('bookings').select('start_time').eq('phone_key', chaveOf)
         .eq('booking_date', offer.offered_date).in('status', ['pending', 'confirmed']).order('start_time').limit(1)
       const atual = jaNoDia && jaNoDia[0] ? String(jaNoDia[0].start_time).slice(0, 5) : null

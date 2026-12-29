@@ -463,3 +463,36 @@ describe('recusa educada e hora recusada (caso Gabriel, 24/12)', () => {
     for (const q of ['16h não dá?', 'às 11:15 não dá pra encaixar?', 'pode ser 11:15', 'não dá 10:00, só 11:15']) expect(semHoraRecusada(q), q).toBe(q);
   });
 });
+
+import {
+  barbaNoLugarDaExpress, soBarbaDita, semFalaCortada, aceitaIndoAi, umaPessoaDesistiu, metadeDoGrupo, perguntaQuandoAbre, soCumprimento,
+} from '../../supabase/functions/_shared/leitura-cliente.ts';
+describe('v29.445.0 — conversas de 26 a 29/12', () => {
+  it('barba no lugar da Express (caso Fabio)', () => {
+    for (const q of ['prefiro na navalha\npode ser ?', 'quero tudo isto com a barba na navalha', 'com toalha quente por favor']) expect(barbaNoLugarDaExpress(q), q).toBe('navalha');
+    expect(barbaNoLugarDaExpress('pode ser com vaporizador')).toBe('ozonio');
+    for (const q of ['nao quero navalha', 'qual a diferenca da navalha?', 'sem navalha', 'pode ser as 17h']) expect(barbaNoLugarDaExpress(q), q).toBeNull();
+  });
+  it('só a barba (caso Alves)', () => {
+    for (const q of ['🎙️ pra fazer barba, viu? e esse valor mesmo? fazer barba? me diga ai!', 'e so a barba', 'so barba']) expect(soBarbaDita(q), q).toBe(true);
+    for (const q of ['quero barba e cabelo', 'corte e so a barba na maquina', 'so a barba tambem', 'quanto e a barba?']) expect(soBarbaDita(q), q).toBe(false);
+    expect(semFalaCortada('Eu quero cortar minha... fazer minha barba com você')).toBe('Eu quero fazer minha barba com você');
+    expect(semFalaCortada('quero cortar o cabelo, fazer minha barba')).toBe('quero cortar o cabelo, fazer minha barba');
+  });
+  it('"aí eu vou aí" é aceite', () => {
+    expect(aceitaIndoAi('nao ta marcado, viu? nao fecha nao, viu? que eu to aqui no carro, fazendo o ultimo corte, ai eu vou ai, ta bom?')).toBe(true);
+    for (const q of ['nao vou ai hoje', 'amanha eu vou ai', 'vou ver e te falo', 'obrigado']) expect(aceitaIndoAi(q), q).toBe(false);
+  });
+  it('uma pessoa desistiu (caso Guilherme)', () => {
+    for (const q of ['somente o meu filho, a outra crianca nao vai poder ir', 'meu amigo nao vai mais', 'agora e so uma pessoa']) expect(umaPessoaDesistiu(q), q).toBe(true);
+    for (const q of ['so o corte', 'eu nao vou poder ir', 'e so uma hora?', 'para duas pessoas']) expect(umaPessoaDesistiu(q), q).toBe(false);
+    expect(metadeDoGrupo(['Corte', 'Corte'])).toEqual(['Corte']);
+    expect(metadeDoGrupo(['Corte', 'Barba Express'])).toBeNull();
+  });
+  it('quando abre (caso Alessio) e cumprimento puro (caso Tadeu)', () => {
+    expect(perguntaQuandoAbre('gostaria de saber quando a barbearia vai abrir apos o natal?')).toBe(true);
+    for (const q of ['me avisa quando abrir vaga', 'que dia tem horario aberto?', 'quando abrir a agenda']) expect(perguntaQuandoAbre(q), q).toBe(false);
+    for (const q of ['bom dia', 'oi, bom dia!', 'boa tarde tudo bem?']) expect(soCumprimento(q), q).toBe(true);
+    for (const q of ['bom dia, 1', 'bom dia vou atrasar', '']) expect(soCumprimento(q), q).toBe(false);
+  });
+});

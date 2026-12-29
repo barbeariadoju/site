@@ -542,3 +542,53 @@ export const recusaEducada = (q: string): boolean => {
 // (pergunta se dá) continua sendo pedido. Recebe o texto como ele escreveu.
 export const semHoraRecusada = (texto: string): string =>
   String(texto || '').replace(/(?:[aà]s?\s+)?\b([01]?\d|2[0-3])(?:\s*[:;hH]\s*[0-5]\d|\s*[hH](?:rs?|s|oras?)?)\s*,?\s*(?:eu |já |ja |infelizmente |pra mim |para mim )*(?:n[aã]o|n|nn)\s+(?:d[aá]|consigo|posso|rola|serve|vou conseguir|vou poder|vai dar|fica bom|tenho como)(?![a-zà-ú])(?:(?![^,.!\n]*\?)|(?=[^?\n]*\b(?:tem|teria|outro|mais)\b))/gi, ' ')
+
+// ---------------------------------------------------------------------------------------------
+// v29.445.0 — revisão das conversas de 26 a 29/12/2026. Recebem texto já normalizado, menos `semFalaCortada`.
+// ---------------------------------------------------------------------------------------------
+// Caso Fabio (29/12, 11h29): "Prefiro na navalha / Pode ser?" e "Quero tudo isto com a barba na navalha" ouviram "Combinado:
+// fica … Barba Express". Diz qual barba ele quer no lugar da Express, ou null (pergunta do que é, recusa da navalha).
+export const barbaNoLugarDaExpress = (q: string): 'navalha' | 'ozonio' | null => {
+  const t = String(q || '')
+  if (/\b(nao|n|sem|nem)\b[^.!?\n]{0,18}\b(navalha|toalha|ozonio|vaporizador|barboterapia)\b/.test(t)) return null
+  if (/\b(o que (e|eh|seria)|que que e|qual (a |e a )?diferenca|como (e|funciona))\b/.test(t)) return null
+  if (/\b(ozonio|vaporizador)\b/.test(t)) return 'ozonio'
+  return /\b(navalha|toalha quente|barboterapia)\b/.test(t) ? 'navalha' : null
+}
+// Caso Alves (28/12, 16h34): "Pra fazer barba, viu?" corrigia o combo Corte + Barba, e a JuIA manteve o corte.
+export const soBarbaDita = (q: string): boolean => {
+  const t = String(q || '').replace(/[^\x00-\x7f]/g, ' ').trim()
+  if (/\b(cort\w*|cabelo|raspa\w*|navalha|maquina|express|ozonio|toalha|tambem|mais|sobrancelha)\b/.test(t)) return false
+  return /(^|[.!?,\n]\s*|\b(e|eh) )((pra|para) fazer|(so|somente|apenas)( fazer| vou fazer| quero| quero fazer)?)( a| minha| a minha)? barba\b/.test(t)
+}
+// Áudio com a frase corrigida no meio: "quero cortar minha... fazer minha barba" é só barba.
+export const semFalaCortada = (texto: string): string =>
+  String(texto || '').replace(/\bcortar (?:a )?minha\s*(?:\.{2,}|…|,|-)\s*(?=(?:fazer|aparar|tirar) (?:a )?(?:minha )?barba\b)/gi, '')
+// Caso Alves (28/12, 16h35): com o horário oferecido, "Não fecha não, viu? … aí eu vou aí, tá bom?" ficou sem resposta.
+export const aceitaIndoAi = (q: string): boolean => {
+  const t = String(q || '')
+  if (/\bnao (vou|consigo|posso|da|vai dar)\b|\b(amanha|outro dia|outro horario|semana que vem|vou ver|talvez|se der)\b/.test(t)) return false
+  return /\b(eu )?(vou|passo|chego|to indo|estou indo) (ai|la|sim)\b/.test(t)
+}
+// Caso Guilherme (28/12, 09h55): reserva de duas crianças e "vai ser somente o meu filho, a outra criança não vai poder ir".
+export const umaPessoaDesistiu = (q: string): boolean => {
+  const t = String(q || '')
+  return /\b(o |a )?(outr[oa]( \w+)?|amig[oa]|irma[o]?|colega|prim[oa])\b[^.!?\n]{0,40}\bnao (vai|vem|pode|consegue|podera)\b/.test(t)
+    || /\b(so|somente|apenas)\b[^.!?\n]{0,12}\b(uma|1) (pessoa|crianca)\b|\bser(a|ao)? (so|somente|apenas) (uma?|1)\b(?! (hora|minuto))/.test(t)
+    || /\b(so|somente|apenas) (o |a )?(meu filho|minha filha|eu)( mesmo)?\b[^\n]{0,60}\bnao (vai|vem|pode|consegue)\b/.test(t)
+}
+// "Corte + Corte + Risquinho + Risquinho" → "Corte + Risquinho". Só quando TODOS os serviços aparecem em dobro.
+export const metadeDoGrupo = (nomes: string[]): string[] | null => {
+  const lista = (nomes || []).filter(Boolean)
+  const unicos = [...new Set(lista)]
+  return unicos.length && unicos.every((n) => lista.filter((x) => x === n).length === 2) ? unicos : null
+}
+// Caso Alessio (domingo 27/12): "quando a barbearia vai abrir após o natal?" ouviu só os horários de terça, com a segunda aberta.
+export const perguntaQuandoAbre = (q: string): boolean => {
+  const t = String(q || '')
+  if (/\b(vaga|agenda|horario|encaixe|avis\w*)\b/.test(t)) return false
+  return /\b(quando|que dia|qual dia)\b[^.!?\n]{0,30}\b(abre|abrem|abrir|abrira|reabre\w*|abert[oa]s?|volta|voltam|funciona)\b/.test(t)
+}
+// Mensagem que é só cumprimento ("BOM DIA").
+export const soCumprimento = (q: string): boolean =>
+  /^\s*((oi+e?|ola|opa|e ai|bom di+a+|boa tarde|boa noite|tudo (bem|bom|certo))[\s!.,?]*)+$/.test(String(q || '').replace(/[^\x00-\x7f]/g, ' '))

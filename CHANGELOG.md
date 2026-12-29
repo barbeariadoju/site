@@ -1,3 +1,21 @@
+## 29.445.0 — Revisão das conversas de 26 a 29/12 e segunda-feira fixa na fala da JuIA
+
+- **Fabio (29/12):** "prefiro na navalha" e "quero tudo isto com a barba na navalha" terminaram em "Combinado: fica … Barba Express".
+  Agora troca só a barba, mantém o resto e propõe com preço e duração, para responder sim ou não.
+- **Alves (28/12):** "cortar minha... fazer minha barba" virou corte + barba, e "pra fazer barba, viu?" não corrigiu. Só barba tira o
+  corte. "Aí eu vou aí", com um horário oferecido, vale como sim (tinha ficado sem resposta). O segundo "1" seguido, depois do
+  agradecimento da pesquisa, fica em silêncio (tinha ido para a lista de espera).
+- **Guilherme (28/12):** reserva de duas crianças e uma desistiu: a JuIA propõe deixar um atendimento só, em vez de "qual serviço no
+  lugar?" e "para atender um grupo".
+- **Tadeu (28 e 29/12):** "BOM DIA" + "1" confirma. "Bom dia" até 2 h antes do horário recebe "Te esperamos hoje às…", sem o menu.
+- **Rafael (28/12):** quem marcou outro dia depois de entrar na lista de espera sai dela; vaga em menos de 20 minutos não se oferece.
+- **Luiz (28/12):** "3" (só a barba) agora avisa que a Express é só na máquina e que há a opção na navalha.
+- **Thia (28/12):** horário antes de abrir ouve a que horas abrimos, e não "já está ocupado".
+- **Alessio (27/12):** "quando vai abrir?" recebe o próximo dia e o horário de funcionamento.
+- **Segundas fixas:** com três ou mais segundas futuras abertas no banco, a JuIA fala "segunda a sábado". Se saírem do banco, o texto
+  volta sozinho. O site, o schema e o perfil do Google ainda dizem que segunda não abre: depende do Juliano.
+- Cenário 232 do simulador. O 144 falhava quando rodado numa terça por erro do próprio teste (a "terça" dele era hoje); corrigido.
+
 ## 29.444.0 — Fidelidade mantida para um cliente, como exceção (pedido do Juliano, 26/12)
 
 - O Ângelo tinha 8 pontos antes de o programa ser zerado (16/12) e perguntou por eles. O Juliano devolveu o saldo e somou o corte

@@ -109,7 +109,9 @@ export const duvidaDeMudanca = (t: string): boolean =>
 
 // `dia` = quando é o horário reservado. "Vou amanhã" sobre horário de HOJE não é confirmação.
 export const lerRespostaConfirmacao = (normalizedReply: string, dia?: 'hoje' | 'amanha'): AcaoConfirmacao => {
-  const t = normalizedReply.trim()
+  // v29.445.0 — caso Tadeu (28/12/2026, 10h08): "BOM DIA" e "1" na sequência chegam juntos; o cumprimento na frente
+  // escondia o número e ele recebeu o 1/2/3 de novo, sem ficar confirmado.
+  const t = normalizedReply.trim().replace(/^(?:(?:oi+|ola|opa|bom di+a+|boa tarde|boa noite|tudo bem)[\s!.,?]+)+(?=\S)/, '')
   const n = numeroNaFrente(t)
   if (n === '1') return 'confirm'
   if (n === '2') return 'reschedule'

@@ -151,3 +151,10 @@ describe('dúvida se a mudança de dia foi feita não é confirmação', () => {
     expect(lerRespostaConfirmacao('1 mas nao sei se mudou', 'amanha')).toBe('confirm');
   });
 });
+describe('v29.445.0 — cumprimento antes do número (caso Tadeu, 28/12)', () => {
+  it('lê o número', () => {
+    expect(lerRespostaConfirmacao('bom dia\n1', 'amanha')).toBe('confirm');
+    expect(lerRespostaConfirmacao('oi, bom dia! 2', 'amanha')).toBe('reschedule');
+    expect(lerRespostaConfirmacao('bom dia', 'amanha')).toBeNull();
+  });
+});

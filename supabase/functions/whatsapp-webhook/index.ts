@@ -13,6 +13,7 @@ import { localizacaoNoSilencio } from '../_shared/localizacao.ts'
 import { candidatosRetorno, horarioMaisProximo, diaDaSemana, diasFracosPrimeiro } from '../_shared/dias-fracos.ts'
 // v29.195.1 — resposta ao pedido de confirmação de presença (caso Sr. Magno): número na frente
 // decide; negação sobre serviço não cancela; serviço tirado na mesma frase é ajustado na reserva.
+import { soCumprimento } from '../_shared/leitura-cliente.ts'
 import { duvidaDeMudanca, lerRespostaConfirmacao, servicosNegados } from '../_shared/confirmacao-presenca.ts'
 
 const json = (body: unknown, status = 200) =>
@@ -1505,6 +1506,15 @@ Deno.serve(async (request: Request) => {
               await sendWhatsapp(phone, `Confirmado! ✅ Te esperamos ${confirmedDayWord} às ${String(confirmed.start_time).slice(0, 5)}.${ajusteTxt} Qualquer imprevisto, é só me chamar por aqui. 😊`)
               return
             }
+          } else if (soCumprimento(trimmedNormalized) && (() => {
+            // v29.445.0 — caso Tadeu (29/12/2026, 08h25): "BOM DIA" cinco minutos antes do horário levou o menu 1/2/3.
+            const falta = Date.parse(`${String(pendingConfirmation.booking_date).slice(0, 10)}T${String(pendingConfirmation.start_time).slice(0, 5)}:00-03:00`) - Date.now()
+            return falta > -30 * 60000 && falta <= 2 * 3600000
+          })()) {
+            const hSP = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
+            const nomeC = String(pendingConfirmation.customer_name || '').trim().split(/\s+/)[0] || ''
+            await sendWhatsapp(phone, `${hSP < 12 ? 'Bom dia' : hSP < 18 ? 'Boa tarde' : 'Boa noite'}${nomeC ? `, ${nomeC}` : ''}! Te esperamos hoje às ${String(pendingConfirmation.start_time).slice(0, 5)}.`)
+            return
           } else if (ambiguousShortReply && !isReschedule) {
             const pendingTodaySP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
             const pendingDayWord = String(pendingConfirmation.booking_date) === pendingTodaySP ? 'hoje' : 'amanhã'
@@ -2059,6 +2069,17 @@ Deno.serve(async (request: Request) => {
           // Outro assunto: convite sai do caminho (não intercepta mais nada) e a mensagem
           // segue pro fluxo normal da JuIA, que vê o convite no histórico da conversa.
           if (!inviteNoticiaDificil) await admin.from('return_invites').update({ status: 'counter', responded_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', returnInvite.id)
+        }
+
+        // v29.445.0 — caso Alves (28/12/2026, 19h46): mandou "1" duas vezes seguidas. O segundo, 15 s depois do "Que ótimo saber
+        // disso!", foi para a JuIA, que respondeu "a agenda já está cheia" e o pôs na lista de espera. Nota repetida: silêncio.
+        if (/^[12]+[\s!.,]*$/.test(String(text || '').trim())) {
+          const { data: ultSaida } = await admin.from('whatsapp_messages').select('body, created_at').eq('phone', phone).eq('direction', 'out').order('created_at', { ascending: false }).limit(1)
+          const corpoUlt = String(ultSaida?.[0]?.body || '')
+          if (/^Que ótimo saber disso!/.test(corpoUlt) && !/\*[12]\*/.test(corpoUlt) && Date.now() - Date.parse(String(ultSaida?.[0]?.created_at)) < 5 * 60000) {
+            console.log('[whatsapp-webhook] nota repetida depois do obrigado: silêncio', phone)
+            return
+          }
         }
 
         // v29.29.0 — ETAPA 2 da avaliação: o cliente já respondeu a pesquisa (1 = satisfeito),

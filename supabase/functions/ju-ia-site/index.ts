@@ -16,7 +16,7 @@ import { textoVemAgora, horaDoAceiteAgora } from '../_shared/vem-agora.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
-import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, adicionaisRecusados, pedeExplicacaoDe, recusaEducada, semHoraRecusada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario } from '../_shared/leitura-cliente.ts'
+import { tetoDeInicio, pisoDeHorario, pedeFalarComJuliano, pedeRemedio, encomendaPorFoto,avisoDeChegada, estacionandoCarro, clienteAtrasado, minutosDeAtraso, adicionaisRecusados, pedeExplicacaoDe, recusaEducada, semHoraRecusada, aceitaAvisoDeVaga, escolheAvisoDaOferta, falaDoProprioExpediente, diaRecusado, perguntaSeTemReserva, afirmaReserva, horarioParaOutraPessoa, querRemarcar, trechosDePerguntaDeExistencia, falarNoMasculino, tirarVocativoInicial, prometeRecado, servicoSoPerguntado, perguntaDeCatalogoComAlternativa, avisoDeAusencia, noticiaDificil, respostaSolidaria, pinturaPedida, semTrechoDePintura, soBigode, TEXTO_BIGODE_CORTESIA, servicoDispensado, avisaAtraso, retornoDoAtendimento, negaPedidoDeHorario, barbaNoLugarDaExpress, soBarbaDita, semFalaCortada, aceitaIndoAi, umaPessoaDesistiu, metadeDoGrupo, perguntaQuandoAbre } from '../_shared/leitura-cliente.ts'
 import { primeiroNome } from '../_shared/primeiro-nome.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { comLocalizacao, precisaDoCaminho, respostaCaminho } from '../_shared/localizacao.ts'
@@ -29,6 +29,10 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',ye
 // são "não abre" quando NÃO estão nessa lista.
 let DIAS_EXTRAS=new Set<string>()
 let ABERTURAS:Record<string,string>={} // v29.429.0: dia que abre fora das 08:30 (aberturas_especiais)
+// v29.445.0: desde 26/12/2026 a segunda é fixa (dias_extras até junho/2027, 14h às 20h). Os textos seguiam dizendo "domingo e
+// segunda não abre". Três ou mais segundas futuras cadastradas = segunda na semana normal; se saírem do banco, o texto volta.
+const segundaFixa=()=>[...DIAS_EXTRAS].filter(d=>d>=today()&&new Date(d+'T12:00:00-03:00').getUTCDay()===1).length>=3
+const diasDaSemanaTxt=()=>segundaFixa()?'de segunda a sábado':'de terça a sábado'
 const abreAs=(iso:string)=>ABERTURAS[iso]||(new Date(iso+'T12:00:00-03:00').getUTCDay()===6?'08:00':'08:30') // v29.431.0: sábado abre às 8h
 let ESCALA_EXC:any[]=[] // v29.405.0: troca de escala num dia comum (escala_excecoes)
 const naoAbrePelaSemana=(iso:string)=>{const wd=new Date(iso+'T12:00:00-03:00').getUTCDay();return (wd===0||wd===1)&&!DIAS_EXTRAS.has(iso)}
@@ -1001,6 +1005,10 @@ Deno.serve(async req=>{
   }
   if(passou(state.pending_reschedule_new_date)){delete state.pending_reschedule_new_date;delete state.pending_reschedule_new_time}
  }
+ message=semFalaCortada(message) // v29.445.0 (caso Alves): "cortar minha... fazer minha barba"
+ // v29.445.0 — caso Alves (28/12/2026, 16h35): a "hoje às 18:00 está livre… Quer que eu reserve?" respondeu "Não fecha não… aí eu vou
+ // aí, tá bom?" e ficou sem resposta nem reserva. Dizer que vem, com um horário único oferecido, é sim.
+ if(state.date&&/est[áa] livre[^\n]*Quer que eu reserve\?\s*$/.test(String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||'').trim())&&!/\d/.test(message)&&aceitaIndoAi(normalize(message)))message='Sim, pode reservar'
  // v29.141.0 — registro único (ver PERGUNTAS no topo): roteia a resposta curta para a ÚLTIMA
  // pergunta e separa "resposta + pedido novo" em dois turnos.
  const ultimaPergunta=state?.last_question&&typeof state.last_question==='object'?String(state.last_question.kind||''):''
@@ -1356,7 +1364,7 @@ Deno.serve(async req=>{
  const naoAbreFrase=(iso:string)=>{
   const f=diaFechadoInfo(iso)
   // v29.367.0 (pedido do Juliano, 19/11/2026): domingo/segunda diz de cara os dias em que atendemos.
-  const motivo=f.excepcional?(f.reason?` (${f.reason})`:' (fechamento excepcional nesse dia)'):': atendemos de terça a sábado'
+  const motivo=f.excepcional?(f.reason?` (${f.reason})`:' (fechamento excepcional nesse dia)'):`: atendemos ${diasDaSemanaTxt()}`
   return `${emDiaCap(iso)} não estamos abertos${motivo}`
  }
  // v28.62.0 (melhoria A, aprovada 05/08): a JuIA não sabia que existia campanha rodando —
@@ -1436,9 +1444,9 @@ Você é a JuIA, atendente e consultora comercial da Barbearia do Ju, no WhatsAp
 - Se você listou 2 ou mais opções e o cliente só pergunta o valor, isso não é escolha: responda o preço de cada uma e mantenha a pergunta aberta.`,
 `# AGENDA E HORÁRIOS
 - Abreviações comuns do cliente: "nn"/"n" = não, "pk"/"pq" = porque, "vc" = você, "hj" = hoje, "amnh" = amanhã, "tb"/"tbm" = também, "dps" = depois, "blz" = beleza. "Amanhã nn dá" é recusa do dia, nunca pedido.
-- Funcionamento: terça a sexta 08:30–20:00; sábado 08:00–18:00; domingo e segunda fechado.${Object.keys(ABERTURAS).length?` Abertura especial (vale só nestas datas): ${Object.entries(ABERTURAS).map(([d,h])=>`${formatDateBR(d)} a partir das ${h}`).join('; ')}.`:''} O último horário de INÍCIO é 19:30 de terça a sexta e 17:30 no sábado, qualquer que seja o serviço (pode passar um pouco das 20:00/18:00, decisão do Juliano em 17/12/2026); quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
-- Equipe (desde 03/12/2026; sábado mudou em 19/12/2026): de terça a sexta, até as 16:30, quem atende é o Juliano; a partir das 16:30, o Dwight, barbeiro parceiro da casa. O sábado é todo do Dwight. NUNCA mencione por conta própria quem vai atender nem o horário de cada barbeiro (regra do Juliano, 22/12/2026: só confunde o cliente); só responda por essa regra se o cliente PERGUNTAR quem vai atender ou pedir o Juliano. Se o cliente fizer questão do Juliano, ofereça um horário de terça a sexta antes das 16:30 (no sábado o Juliano não atende). Nunca fale mal nem compare os dois. A barbearia abre às 08:30 de terça a sexta e às 08:00 no sábado, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
-- O dia que o cliente ESCREVEU é o dia do pedido. Nunca troque por outro dia sem dizer. Dia em que não abrimos (domingo, segunda ou dia da lista de fechamento): a PRIMEIRA coisa da resposta é dizer que naquele dia não abrimos, e só depois ofereça o dia seguinte, como pergunta. Se ele disser só o número do dia, confira que dia da semana cai.
+- Funcionamento: ${segundaFixa()?'segunda 14:00–20:00; ':''}terça a sexta 08:30–20:00; sábado 08:00–18:00; ${segundaFixa()?'domingo fechado':'domingo e segunda fechado'}.${Object.keys(ABERTURAS).length?` Abertura especial (vale só nestas datas): ${Object.entries(ABERTURAS).map(([d,h])=>`${formatDateBR(d)} a partir das ${h}`).join('; ')}.`:''} O último horário de INÍCIO é 19:30 de terça a sexta e 17:30 no sábado, qualquer que seja o serviço (pode passar um pouco das 20:00/18:00, decisão do Juliano em 17/12/2026); quem decide é a agenda (os horários que o sistema te passa já respeitam isso). Nunca ofereça esticar; exceção é só com o Juliano.
+- Equipe (desde 03/12/2026; sábado mudou em 19/12/2026): de terça a sexta, até as 16:30, quem atende é o Juliano; a partir das 16:30, o Dwight, barbeiro parceiro da casa. ${segundaFixa()?'O sábado e a segunda são todos':'O sábado é todo'} do Dwight. NUNCA mencione por conta própria quem vai atender nem o horário de cada barbeiro (regra do Juliano, 22/12/2026: só confunde o cliente); só responda por essa regra se o cliente PERGUNTAR quem vai atender ou pedir o Juliano. Se o cliente fizer questão do Juliano, ofereça um horário de terça a sexta antes das 16:30 (${segundaFixa()?'segunda e sábado':'no sábado'} o Juliano não atende). Nunca fale mal nem compare os dois. A barbearia abre às 08:30 de terça a sexta e às 08:00 no sábado, que é o primeiro horário de atendimento (nunca ofereça antes disso). Para HOJE, olhe a hora atual: período que já passou não se oferece (à tarde, nada de "manhã").
+- O dia que o cliente ESCREVEU é o dia do pedido. Nunca troque por outro dia sem dizer. Dia em que não abrimos (domingo${segundaFixa()?'':', segunda'} ou dia da lista de fechamento): a PRIMEIRA coisa da resposta é dizer que naquele dia não abrimos, e só depois ofereça o dia seguinte, como pergunta. Se ele disser só o número do dia, confira que dia da semana cai.
 - Horário fora do funcionamento: diga na hora, com clareza, e ofereça o possível mais próximo.
 - "Antes das X", "até as X" = limite de horário, não o horário escolhido. "Depois das X", "a partir das X", "após as X" = piso. Nos dois casos deixe updates.time em null e use intent "availability"; o sistema filtra.
 - Cliente pergunta QUAIS dias têm vaga ou cita VÁRIOS dias: updates.date null e intent "availability" (o sistema varre a agenda).
@@ -1547,6 +1555,9 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // v29.274.0: o que o cliente escolheu numa lista nossa conta como dito por ele (ver servicosDitosPeloCliente).
  if(!Array.isArray(next.servicos_escolhidos))next.servicos_escolhidos=[]
  if(servicoEscolhidoNaLista&&!next.servicos_escolhidos.includes(servicoEscolhidoNaLista))next.servicos_escolhidos.push(servicoEscolhidoNaLista)
+ // v29.445.0 — caso Luiz (28/12/2026, 12h44): "3" (só a barba) reservou a Barba Express sem dizer que é só na máquina, e a
+ // reserva teve de ser trocada depois. O número não diz qual barba: a reserva sai com o resumo e a opção da navalha.
+ if(servicoEscolhidoNaLista&&/barba express/i.test(servicoEscolhidoNaLista)&&!/express|maquina/.test(normalize(String(body.message||''))))next.barba_padrao=true
  // E o que ele escreveu, turno a turno: o histórico que chega é curto, a memória fica no estado.
  {
   const dt=servicosDitosPeloCliente([message],[])
@@ -1741,6 +1752,16 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     }
     familySwapNote=`Anotado: ${sw.swaps.map(s=>`${s.to} no lugar de ${s.from}`).join(', ')}. Fica ${next.services.join(' + ')}.`
    }
+  }
+ }
+ // v29.445.0 — caso Alves (28/12/2026, 16h34): "Pra fazer barba, viu?" corrigia o combo e ouviu "Barba Express no lugar de
+ // Corte + Barba Express. Fica Corte + Barba Express". Só barba tira o corte da lista.
+ if(soBarbaDita(normalize(message))&&next.services.some((n:string)=>familiesOfService(n).has('corte'))){
+  const barbaDita=next.services.map((n:string)=>findService(n.replace(/^(corte( \+ lavagem)?|raspar a cabeça) \+ /i,''))).find((s:any)=>s&&familiesOfService(s.name).has('barba')&&!familiesOfService(s.name).has('corte'))||findService('Barba Express')
+  if(barbaDita){
+   next.services=[barbaDita.name,...next.services.filter((n:string)=>!familiesOfService(n).has('corte')&&!familiesOfService(n).has('barba'))]
+   next.barba_padrao=ehBarbaExpress(barbaDita.name)
+   familySwapNote=`Anotado, só a barba: ${barbaDita.name}${ehBarbaExpress(barbaDita.name)?' (feita só na máquina)':''}, ${money(barbaDita.price)}.`
   }
  }
  // v29.62.0 — regra das famílias (pedido do Juliano, 22/08/2026, caso Augusto Monteiro —
@@ -2093,7 +2114,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    const pessoas=mMais?n(mMais[2])+1:mN?n(mN[1])+(/\b(eu|mim)\b/.test(q)?1:0):0
    const quimica=/\b(luzes|luz|platinad\w*|nevou|nevad\w*|descolor\w*|tint\w*|pigment\w*|alisa\w*|relaxa\w*|progressiva|selag\w*)\b/.test(q)
    return pessoas>=3||(pessoas>=2&&quimica)
-  })()&&!/\b(cancel\w*|remarc\w*)\b/.test(q)){
+  })()&&!/\b(cancel\w*|remarc\w*)\b/.test(q)&&!umaPessoaDesistiu(q)){ // v29.445.0: "eram 2, agora é uma" não é pedido de grupo
    pediuHumano=true
    reply='Para atender um grupo, quem organiza os horários é o Juliano, para ninguém ficar esperando. Já avisei ele, e ele te responde por aqui com as opções.'
    replyHumanoFixo=reply
@@ -4421,7 +4442,45 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    next.pending_change_service_booking_id=null;next.pending_change_service_new_name=null;next.pending_change_service_composed=null
   }
  }
- if(intent==='change_service'){
+ // v29.445.0 — dois pedidos claros sobre a reserva que já existe viram uma proposta pronta, em vez de "qual serviço você quer
+ // no lugar?": (1) caso Fabio, trocar a Barba Express pela da navalha mantendo o resto; (2) caso Guilherme, reserva de duas
+ // pessoas em que uma desistiu. O "sim" grava pela troca de serviço de sempre (com a checagem de espaço na agenda).
+ let propostaDireta=false
+ if(verifiedPhone&&!chegadaTratada&&!['cancel','reschedule','update_products'].includes(intent)&&!next.pending_change_service_new_name&&!pediuHumano){
+  const alvoP=upcomingBookings.find((b:any)=>b.id===next.pending_change_service_booking_id)||(upcomingBookings.length===1?upcomingBookings[0]:null)
+  const partesP=alvoP?servicosDaReserva(String(alvoP.service_name||'')):[]
+  const outraBarba=partesP.some((p:any)=>ehBarbaExpress(p.name))?barbaNoLugarDaExpress(normalizedQuestion):null
+  const ofereceuNavalha=/na navalha, me avise/.test(String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||''))
+  let nova:any[]=[],abre=''
+  if(outraBarba&&(ofereceuNavalha||intent==='change_service'||next.pending_change_service_booking_id||/\b(quero|queria|prefiro|pode ser|troca\w*|muda\w*|coloca\w*|faz\w*)\b/.test(normalizedQuestion))){
+   const nomeB=outraBarba==='ozonio'?'Barboterapia com vaporizador de ozônio':'Barba na navalha com toalha quente'
+   nova=partesP.flatMap((p:any)=>{
+    if(!ehBarbaExpress(p.name))return [p]
+    const antesB=p.name.replace(/\s*\+?\s*Barba Express$/i,'').trim()
+    if(!antesB)return [findService(nomeB)]
+    const comboB=services.find((s:any)=>normalize(s.name)===normalize(`${antesB} + ${nomeB}`))
+    return comboB?[comboB]:[findService(antesB==='Corte'?'Corte de cabelo':antesB),findService(nomeB)]
+   })
+   abre=outraBarba==='ozonio'?'Claro, troco a barba para a Barboterapia com vaporizador de ozônio.':'Claro, troco a barba para a da navalha com toalha quente.'
+  }else if(alvoP&&umaPessoaDesistiu(normalizedQuestion)){
+   const metade=metadeDoGrupo(partesP.map((p:any)=>p.name))
+   if(metade){nova=metade.map((n:string)=>findService(n));abre='Sem problema, obrigado por avisar. Deixo a reserva para uma pessoa só.';next.group_adults=null;next.group_kids=null}
+   else if(partesP.length>1&&(next.group_adults||0)+(next.group_kids||0)>=2){
+    propostaDireta=true;pediuHumano=true;intent='handoff';handoff=true;actions=[]
+    reply='Sem problema, obrigado por avisar. Já pedi para o Juliano ajustar a reserva para uma pessoa só, e ele te confirma por aqui.'
+    replyHumanoFixo=reply
+   }
+  }
+  if(nova.length&&nova.every(Boolean)){
+   const composedP={name:nova.map((x:any)=>x.name).join(' + '),price:nova.reduce((a:number,x:any)=>a+Number(x.price||0),0),duration:nova.reduce((a:number,x:any)=>a+Number(x.duration||0),0)}
+   propostaDireta=true;intent='change_service';handoff=false
+   next.pending_change_service_booking_id=alvoP.id
+   next.pending_change_service_new_name=composedP.name;next.pending_change_service_composed=composedP
+   reply=`${abre} Seu horário ${emDia(String(alvoP.booking_date).slice(0,10))} às ${String(alvoP.start_time).slice(0,5)} fica com ${composedP.name}: ${money(composedP.price)}, aproximadamente ${composedP.duration} min. Posso confirmar? Responda sim ou não.`
+   actions=[{label:'Sim, confirmar',message:'Sim'},{label:'Não, manter',message:'Não, manter o serviço atual'}]
+  }
+ }
+ if(intent==='change_service'&&!propostaDireta){
   const desiredFresh=swapTailService||(ai.intent==='change_service'?chosen[0]:null)||null
   // v29.352.0 — caso João (08/11/2026, 08h09): escolheu "18:00" e, dez segundos depois, escreveu "Cabelo e barba". A
   // reserva já tinha saído só com o corte; ouviu "Qual serviço você quer no lugar?", respondeu "Corte de cabelo e barba"
@@ -5636,7 +5695,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   const agoraHM=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
   let aviso=''
   if(fechadoHoje)aviso='Hoje estamos excepcionalmente fechados.'
-  else if(!limite)aviso='Hoje estamos fechados (não abrimos domingo e segunda) — voltamos terça às 8h30.'
+  else if(!limite)aviso=segundaFixa()?'Hoje estamos fechados (não abrimos domingo).':'Hoje estamos fechados (não abrimos domingo e segunda) — voltamos terça às 8h30.'
   else if(hourNow>=limite)aviso=`Hoje já encerramos — atendemos até ${limite}h.`
   else if(encerradoPeloExpediente||(fimBloqueio&&agoraHM>=fimBloqueio))aviso='Por hoje já encerramos o atendimento.'
   else aviso=/\bate q(ue)? horas?|que horas? .{0,12}(fecha|encerra)|fecha (a|as) que horas?|fica aberto ate/.test(normalizedQuestion)?`Hoje atendemos até ${limiteTxt}.`:`Sim, hoje atendemos até ${limiteTxt}!`
@@ -6568,7 +6627,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       const ofereceuMesmo=(txt:string)=>new RegExp(`\\b${effectiveTime.replace(':','[:h]')}\\b`).test(txt)&&!/já está ocupado|acabou de ser reservado|não cabe mais|já estava tomado/.test(txt)
       const foiOferecido=ofereceuMesmo(ultimaFalaJuIA)||(Array.isArray(body.history)?body.history:[]).some((h:any)=>h&&h.role==='assistant'&&ofereceuMesmo(String(h.content||'')))
       const motivoBase=(foiOferecido?`${emDia(next.date)} às ${effectiveTime} acabou de ser reservado por outro cliente.`:`${emDia(next.date)} às ${effectiveTime} já está ocupado.`)+semDepoisNota
-      const motivo=motivoBase.charAt(0).toUpperCase()+motivoBase.slice(1)
+      // v29.445.0 — caso Thia (segunda 28/12/2026, 11h51, aberta das 14h às 20h): "As 13hs não teria horário?" ouviu "às 13:00 já
+      // está ocupado". Hora antes de abrir não está ocupada: diz a que horas abre.
+      const abreExtraH=DIAS_EXTRAS.has(next.date)?await aberturaExtra(next.date):''
+      const abreExtraHM=abreExtraH?abreExtraH.replace(/^(\d{1,2})h(\d{2})?$/,(_m:string,h:string,m:string)=>`${h.padStart(2,'0')}:${m||'00'}`):''
+      const antesDeAbrir=Boolean(abreExtraHM)&&effectiveTime<abreExtraHM
+      const motivo=antesDeAbrir?`${emDiaCap(next.date)} abrimos às ${abreExtraH}.`:motivoBase.charAt(0).toUpperCase()+motivoBase.slice(1)
       // v29.167.0: guarda o horário que não coube — um "teria que ser depois" na próxima
       // mensagem é "depois deste" (ver depoisSemHora, perto do extractRequestedTime).
       next.last_requested_time=effectiveTime
@@ -6690,7 +6754,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    const quando=cap(diaHumano(diaFechadoPedido.date))
    const motivo=diaFechadoPedido.excepcional
     ?(diaFechadoPedido.reason?` (${diaFechadoPedido.reason})`:' (fechada excepcionalmente nesse dia)')
-    :': atendemos de terça a sábado'
+    :`: atendemos ${diasDaSemanaTxt()}`
    const generica=!effectiveTime&&!effectivePeriod&&/^(Consigo te atender|Perfeito! Para|Para )/.test(reply)
    if(diaFechadoPedido.mesmoDia&&(generica||!effectiveTime||allSlots.includes(effectiveTime))){
     // v29.291.0 (caso Venilson): "Sábado (17/10) a barbearia não abre (Viagem). No sábado (24/10) tenho 08:30, 10:15 ou 12:00."
@@ -6787,7 +6851,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     reply=`Confirmando: incluir ${extras.map((s:any)=>s.name).join(' + ')} no seu agendamento de ${formatDateBR(conflicting.booking_date)} às ${String(conflicting.start_time).slice(0,5)}? Fica ${composed.name} (${money(composed.price)}, aproximadamente ${composed.duration} min). Responda sim ou não.`
     actions=[{label:'Sim, incluir',message:'Sim, pode incluir'},{label:'Não, manter',message:'Não, manter como está'}]
    }else{
-    reply=`Já está reservado${next.name?', '+firstName(next.name):''} 😊 ${formatDateBR(conflicting.booking_date)} às ${String(conflicting.start_time).slice(0,5)} (${conflicting.service_name}). Te espero!`
+    reply=`Já está reservado${next.name?', '+firstName(next.name):''}: ${formatDateBR(conflicting.booking_date)} às ${String(conflicting.start_time).slice(0,5)} (${conflicting.service_name}). Te espero!`
     actions=[]
    }
    next.completed=true
@@ -7523,13 +7587,29 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   reply='Recebi o link, obrigado. Se quiser agendar ou tirar alguma dúvida sobre a barbearia, é só me dizer.'
   actions=[]
  }
+ // v29.445.0 — caso Alessio (domingo 27/12/2026, 18h58): "quando a barbearia vai abrir após o natal?" ouviu só "na terça tenho
+ // 09:50…", com a segunda aberta. Primeiro o dia e o horário em que abre; a escolha da hora vale para esse dia.
+ if(!pediuHumano&&perguntaQuandoAbre(normalizedQuestion)&&!['cancel','reschedule','book'].includes(intent)){
+  const agoraQ=agoraMinutosSP()
+  for(let k=0;k<21;k++){
+   const iso=addDaysISO(today(),k)
+   if(diaFechadoInfo(iso).fechado)continue
+   const fechaH=await atendeAteH(supabase,iso)
+   if(k===0&&(encerradoPeloExpediente||agoraQ>=fechaH*60))continue
+   const abreH=DIAS_EXTRAS.has(iso)?await aberturaExtra(iso):abreAs(iso).replace(/^0?(\d+):(\d\d)$/,(_m:string,h:string,m:string)=>`${h}h${m==='00'?'':m}`)
+   reply=`${emDiaCap(iso)} atendemos das ${abreH} às ${fechaH}h. Se quiser marcar, me diz o horário que prefere.`
+   next.date=iso;next.time=null;next.period=null
+   intent='other';handoff=false;actions=[]
+   break
+  }
+ }
  // v29.428.0 — caso Pedro (18/12/2026, 09h22): "Até que dia você vai estar trabalhando?" ouviu de novo "de manhã, à tarde
  // ou no final do dia?". Resposta com os dias fechados e os de horário especial que já estão na agenda (21 dias).
  if(!pediuHumano&&/\bate (que|qual) dia\b[^.!?]{0,40}\b(trabalh\w*|atend\w*|abert\w*|abre\w*|funciona\w*)|\bate quando\b[^.!?]{0,30}\b(trabalh\w*|atend\w*|abert\w*|abre\w*|funciona\w*)/.test(normalizedQuestion)&&!['cancel','reschedule','book'].includes(intent)){
   const juntar=(xs:string[])=>xs.length<2?(xs[0]||''):`${xs.slice(0,-1).join(', ')} e ${xs[xs.length-1]}`
   const fechados=(closuresData||[]).map((c:any)=>String(c.block_date)).filter((d:string)=>!naoAbrePelaSemana(d)&&!DIAS_EXTRAS.has(d)).map(emDia)
-  const especiais=diasExtrasPrompt.map((x:any)=>`${x.dia} atendemos a partir das ${x.abre}, com término até ${x.ultimo_termina_ate}`)
-  reply=`Estamos atendendo normalmente, de terça a sábado.${fechados.length?` Só não abrimos ${juntar(fechados)}.`:''}${especiais.length?` ${juntar(especiais).replace(/^./,(c:string)=>c.toUpperCase())}.`:''} Qual dia fica melhor pra você?`
+  const especiais=diasExtrasPrompt.filter((x:any)=>!(segundaFixa()&&/segunda/i.test(String(x.dia)))).map((x:any)=>`${x.dia} atendemos a partir das ${x.abre}, com término até ${x.ultimo_termina_ate}`)
+  reply=`Estamos atendendo normalmente, ${diasDaSemanaTxt()}.${fechados.length?` Só não abrimos ${juntar(fechados)}.`:''}${especiais.length?` ${juntar(especiais).replace(/^./,(c:string)=>c.toUpperCase())}.`:''} Qual dia fica melhor pra você?`
   intent='other';handoff=false;actions=[];next.date=null;next.time=null;next.period=null
  }
  const avisouFalta=/\bdespertador\b|perdi a hora|nao consegui (ir|chegar|vir)|nao deu (pra|para) (ir|vir)|nao pude (ir|vir)|acabei nao (indo|vindo)|tive um imprevisto|\bimprevisto\b|me atrasei|dormi demais|\besqueci\b|passei mal|fiquei doente/.test(normalizedQuestion)
@@ -8043,7 +8123,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
  // perguntas ficaram sem resposta. Pergunta de expediente leva o expediente, antes do resto.
  if(!handoff&&!pediuHumano&&String(reply||'').trim()&&!/8h30|08:30 às|das 8/.test(String(reply))
   &&/\b(qual|quais)\s+(e\s+)?(o\s+|os\s+)?(seu\s+|teu\s+|de\s+voces\s+)?horarios?\s+de\s+(atendimento|funcionamento|trabalho)\b|\b(que|q)\s+horas?\s+(voces\s+|vcs\s+|voce\s+|vc\s+)?(abre|abrem|fecha|fecham|atende|atendem)\b|\b(de|no|nos|aos)\s+sabados?\s+(voce|vc|voces|vcs)\s+(trabalha|trabalham|atende|atendem|abre|abrem)\b/.test(normalizedQuestion)){
-  reply=`Atendemos de terça a sexta, das 8h30 às 20h, e no sábado, das 8h às 18h; domingo e segunda a barbearia não abre.${Object.entries(ABERTURAS).map(([d,h])=>` ${emDiaCap(d)} abrimos mais cedo, às ${h}.`).join('')}\n\n${reply}`
+  reply=`Atendemos ${segundaFixa()?'na segunda, das 14h às 20h, ':''}de terça a sexta, das 8h30 às 20h, e no sábado, das 8h às 18h; ${segundaFixa()?'domingo':'domingo e segunda'} a barbearia não abre.${Object.entries(ABERTURAS).map(([d,h])=>` ${emDiaCap(d)} abrimos mais cedo, às ${h}.`).join('')}\n\n${reply}`
  }
  // v29.62.0 — aviso da regra das famílias (só quando o código tirou algo da lista). Cede a
  // vez quando a resposta já traz o aviso específico antigo de barba (29.50.0, "não pagar em
@@ -8144,7 +8224,7 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
     const hTxt=horaPiso?`depois das ${Number(horaPiso.slice(0,2))}h${horaPiso.slice(3)==='00'?'':horaPiso.slice(3)}`:`às ${horaPedida}`
     const fechadoHojeF=diaF===hojeISO&&naoAbrePelaSemana(hojeISO)
     reply=[
-     fechadoHojeF?'Hoje a barbearia não abre: atendemos de terça a sábado.':'',
+     fechadoHojeF?`Hoje a barbearia não abre: atendemos ${diasDaSemanaTxt()}.`:'',
      esticadoF
       ?`${emDiaCap(diaF)} o atendimento vai até as ${Math.floor(fimF/60)}h${fimF%60?String(fimF%60).padStart(2,'0'):''}, então ${hTxt} não consigo.`
      :sabado
