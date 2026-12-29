@@ -1,3 +1,10 @@
+## 29.446.0 — Segunda-feira, das 14h às 20h, no site e no Google (pedido do Juliano, 29/12)
+
+- Rodapé de todas as páginas, home (texto, pergunta frequente e schema), perguntas frequentes, etapa do horário, instagram.html,
+  whatsapp.html e llms.txt passam a dizer segunda das 14h às 20h. `scripts/casca.mjs` e o pacote de citações seguem o mesmo texto.
+- Conferindo o sábado, a seção de contato da home ainda dizia "08h30–17h" (horário antigo). Corrigido para 8h às 18h.
+- As segundas abertas estão na tabela `dias_extras` até 21/06/2027. Antes disso é preciso estender, ou o site promete dia fechado.
+
 ## 29.445.0 — Revisão das conversas de 26 a 29/12 e segunda-feira fixa na fala da JuIA
 
 - **Fabio (29/12):** "prefiro na navalha" e "quero tudo isto com a barba na navalha" terminaram em "Combinado: fica … Barba Express".

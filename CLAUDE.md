@@ -34,6 +34,9 @@ Dono e único barbeiro: **Juliano Bruno Lopes Padilha**, farmacêutico
 Isso condiciona tudo: é **um barbeiro, um cliente por vez, terça a sábado**,
 capacidade de ~215 atendimentos/mês.
 
+**Segunda-feira abre desde 28/12/2026, das 14h às 20h, só com o Dwight** (v29.446.0): os dias ficam em `dias_extras`, até
+21/06/2027. Domingo segue fechado.
+
 **Desde 03/12/2026 há um barbeiro parceiro, o Dwight** (v29.395.0): das 16h30 às 20h de terça a sexta e das 12h às
 18h no sábado (17h até 12/12), com 50% do valor cheio do serviço e 50% do lucro do produto. A agenda continua com uma cadeira só. A
 escala fica em `professional_schedules`, e a reserva nasce com o profissional da faixa de horário. O acerto com ele é
