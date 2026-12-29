@@ -14,6 +14,7 @@
 - **Alessio (27/12):** "quando vai abrir?" recebe o próximo dia e o horário de funcionamento.
 - **Segundas fixas:** com três ou mais segundas futuras abertas no banco, a JuIA fala "segunda a sábado". Se saírem do banco, o texto
   volta sozinho. O site, o schema e o perfil do Google ainda dizem que segunda não abre: depende do Juliano.
+- Teste ao vivo depois de publicar: o modelo disse "segunda a sexta, das 8h30 às 20h" e "depois do ano novo" ouviu "hoje". Corrigidos.
 - Cenário 232 do simulador. O 144 falhava quando rodado numa terça por erro do próprio teste (a "terça" dele era hoje); corrigido.
 
 ## 29.444.0 — Fidelidade mantida para um cliente, como exceção (pedido do Juliano, 26/12)

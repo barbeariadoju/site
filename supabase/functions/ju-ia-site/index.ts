@@ -7591,9 +7591,13 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // 09:50…", com a segunda aberta. Primeiro o dia e o horário em que abre; a escolha da hora vale para esse dia.
  if(!pediuHumano&&perguntaQuandoAbre(normalizedQuestion)&&!['cancel','reschedule','book'].includes(intent)){
   const agoraQ=agoraMinutosSP()
-  for(let k=0;k<21;k++){
+  // "depois do ano novo", dito antes dele, conta do dia seguinte ao feriado (visto no teste ao vivo de 29/12: ouviu "hoje").
+  const feriadoQ=/\b(ano novo|reveillon|virada|festas)\b/.test(normalizedQuestion)?'01-01':/\bnatal\b/.test(normalizedQuestion)?'12-25':''
+  const anoQ=Number(today().slice(0,4))
+  const refQ=feriadoQ?[`${anoQ}-${feriadoQ}`,`${anoQ+1}-${feriadoQ}`].find(d=>d>=today()&&d<=addDaysISO(today(),21))||'':''
+  for(let k=0;k<40;k++){
    const iso=addDaysISO(today(),k)
-   if(diaFechadoInfo(iso).fechado)continue
+   if((refQ&&iso<=refQ)||diaFechadoInfo(iso).fechado)continue
    const fechaH=await atendeAteH(supabase,iso)
    if(k===0&&(encerradoPeloExpediente||agoraQ>=fechaH*60))continue
    const abreH=DIAS_EXTRAS.has(iso)?await aberturaExtra(iso):abreAs(iso).replace(/^0?(\d+):(\d\d)$/,(_m:string,h:string,m:string)=>`${h}h${m==='00'?'':m}`)
@@ -8117,6 +8121,13 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
     actions=[];intent='handoff';handoff=true
    }
   }
+ }
+ // v29.445.0 — segunda fixa: no teste ao vivo o modelo disse "de segunda a sexta, das 8h30 às 20h", e "vocês abrem segunda?" só ouviu
+ // "qual serviço?". A segunda abre às 14h: corrige a frase dele e responde a pergunta antes do resto.
+ if(segundaFixa()&&!handoff&&!pediuHumano&&String(reply||'').trim()){
+  reply=String(reply).replace(/\b(de\s+)?segunda(-feira)?\s+a\s+sexta(-feira)?[\s,:]*(das\s+)?(8h30|0?8:30)(h|min)?\s*(às|as|a|até|–|-)\s*(as\s+)?(20h(00)?|20:00)/gi,'na segunda, das 14h às 20h, e de terça a sexta, das 8h30 às 20h')
+  if(/\b(abr\w+|atend\w+|trabalh\w+|funciona\w*)\b[^.!?\n]{0,20}\bsegundas?\b|\bsegundas?( feiras?)?\b[^.!?\n]{0,15}\b(abre|abrem|atende|atendem|trabalha|trabalham|funciona)\b/.test(normalizedQuestion)&&!extractRequestedTime(message)&&!/14h|não abr|reservad|prontinho/i.test(reply))
+   reply=`${reply.match(/^(Bom dia|Boa tarde|Boa noite)[^!.]*[!.]\s*/)?.[0]||''}Sim, na segunda atendemos das 14h às 20h. ${reply.replace(/^(Bom dia|Boa tarde|Boa noite)[^!.]*[!.]\s*/,'')}`.trim()
  }
  // v29.404.0 — caso Valdeniz (05/12/2026, 21h38-21h41): "De sábado vc trabalha" ouviu "Hoje não tenho mais vaga.
  // Consigo te atender na segunda" e "Qual o seu horário de atendimento?" ouviu uma lista de horários livres — as duas
