@@ -248,7 +248,7 @@ Deno.serve(async (request: Request) => {
         continue
       }
       await sendWhatsapp(offer.customer_phone, atual
-        ? `Olá${name ? `, ${name}` : ''}. Abriu um horário mais cedo no dia ${dateLabel}: às ${timeLabel}, antes do seu das ${atual}. Quer que eu passe o seu horário para as ${timeLabel}? Responda *sim* ou *não* — se for não, o das ${atual} continua garantido.`
+        ? `Olá${name ? `, ${name}` : ''}. Abriu um horário mais cedo ${offer.offered_date === todayBRTOffer ? 'hoje' : `no dia ${dateLabel}`}: às ${timeLabel}, antes do seu das ${atual}. Quer que eu passe o seu horário para as ${timeLabel}? Responda *sim* ou *não* — se for não, o das ${atual} continua garantido.`
         // v29.289.0 (pedido do Juliano, caso Frei 09/10/2026): a oferta já diz o que cabe no horário que
         // abriu (o banco só oferece se o serviço da espera cabe), para o "sim" ser a reserva e pronto.
         : `Boa notícia${name ? `, ${name}` : ''}! Vagou um horário ${offer.offered_date === todayBRTOffer ? 'hoje' : `no dia ${dateLabel}`} às ${timeLabel} e consigo te atender para ${offer.service_name ? `o ${offer.service_name}` : 'o corte de cabelo'}. Posso confirmar? Responda *sim* ou *não*.`)

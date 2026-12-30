@@ -1,3 +1,16 @@
+## 29.447.0 — Revisão das conversas de 29 e 30/12
+
+- **Nícholas (30/12):** a JuIA ofereceu 16:40 e 16:45 para hoje; ele respondeu "sei que é o último dia do ano… pode ser 16h45" e ouviu
+  "Amanhã meu último horário é 14:45". Quem escolhe uma hora da oferta, sem escrever outro dia, fica no dia da oferta (só quando a
+  nossa última fala citou um dia só).
+- **Thiago (29/12):** com 13:30 reservado, pediu para confirmar "até as 19:00" e ouviu "13:00 já está ocupado". Pedido de prazo mantém a
+  reserva, pede aviso se não der e avisa o Juliano.
+- **Andre (30/12):** "fazer um relaxamento às 18:00" ouviu "É corte ou corte + barba?". Relaxamento e progressiva contam como serviço dito.
+- **Fhilippe (30/12):** "redesenhar sem navalha?" ficou sem resposta. Agora explica a Express e diz qual é a barba com navalha.
+- **Jônatas (29/12):** "o pé do cabelo" reservou o pezinho e ainda colou "(Anotei Corte de cabelo…)". Pé do cabelo é o pezinho.
+- Oferta de horário mais cedo diz "hoje" em vez da data, quando é para hoje.
+- Cenário 233 do simulador.
+
 ## 29.446.0 — Segunda-feira, das 14h às 20h, no site e no Google (pedido do Juliano, 29/12)
 
 - Rodapé de todas as páginas, home (texto, pergunta frequente e schema), perguntas frequentes, etapa do horário, instagram.html,

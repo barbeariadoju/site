@@ -877,8 +877,10 @@ function servicosDaReserva(nome:string){return splitServiceNames(nome,services.m
 // valer na leitura geral, com dois cuidados: negação na frente ("sem sobrancelha", "tira o pezinho")
 // não conta, e "sobrancelha" com "pigment" na frase é a Pigmentação de Sobrancelha (casa pelo nome).
 // Na leitura geral entram só as palavras inequívocas (`basicas`); o bloco de troca usa a lista toda.
-const PALAVRAS_SERVICO_BASICAS:[RegExp,string][]=[[/\bsobrancelha/,'Sobrancelha Masculina'],[/\bpezinho/,'Pezinho (acabamento)'],[/\bnasal\b/,'Depilação nasal (cera quente)'],[/barba express/,'Barba Express']]
-const PALAVRAS_SERVICO_TODAS:[RegExp,string][]=[...PALAVRAS_SERVICO_BASICAS,[/barboterapia.*ozon|ozon.*barboterapia/,'Barboterapia com vaporizador de ozônio'],[/barboterapia(?!.*ozon)/,'Barba na navalha com toalha quente'],[/\blavagem/,'Corte + Lavagem'],[/\bhidrata/,'Hidratação / Reconstrução Capilar'],[/pos.?alisamento|reconstrucao quimica/,'Reconstrução Química Pós-Alisamento'],[/(?<!pos.?)\balisament|\bdesondula/,'Alisamento / Relaxamento']]
+const PALAVRAS_SERVICO_BASICAS:[RegExp,string][]=[[/\bsobrancelha/,'Sobrancelha Masculina'],[/\bpezinho/,'Pezinho (acabamento)'],[/\bnasal\b/,'Depilação nasal (cera quente)'],[/barba express/,'Barba Express'],
+ // v29.447.0 — caso Andre (30/12/2026, 10h36): "horário hj para fazer um relaxamento as 18:00" ouviu "É corte ou corte + barba?".
+ [/\b(fazer|marcar|agendar|quero|queria)\s+(um\s+|o\s+|uma\s+)?(relaxamento|alisamento)\b/,'Alisamento / Relaxamento']]
+const PALAVRAS_SERVICO_TODAS:[RegExp,string][]=[...PALAVRAS_SERVICO_BASICAS,[/barboterapia.*ozon|ozon.*barboterapia/,'Barboterapia com vaporizador de ozônio'],[/barboterapia(?!.*ozon)/,'Barba na navalha com toalha quente'],[/\blavagem/,'Corte + Lavagem'],[/\bhidrata/,'Hidratação / Reconstrução Capilar'],[/pos.?alisamento|reconstrucao quimica/,'Reconstrução Química Pós-Alisamento'],[/(?<!pos.?)\balisament|\bdesondula|\brelaxamento|\bprogressiva/,'Alisamento / Relaxamento']]
 function servicosPorPalavra(normalizedText:string,todas=false){
  const out:any[]=[]
  for(const [re,name] of (todas?PALAVRAS_SERVICO_TODAS:PALAVRAS_SERVICO_BASICAS)){
@@ -1005,6 +1007,9 @@ Deno.serve(async req=>{
   }
   if(passou(state.pending_reschedule_new_date)){delete state.pending_reschedule_new_date;delete state.pending_reschedule_new_time}
  }
+ // v29.447.0 — caso Jônatas (29/12/2026, 19h11): "Barba e fazer o pé do cabelo" reservou barba + pezinho e ainda colou "(Anotei Corte
+ // de cabelo…)", porque a palavra "cabelo" sozinha é lida como corte. Pé do cabelo é o pezinho.
+ message=message.replace(/(^|[^\p{L}])p[eé](?:zinho)?\s+d[eo]\s+cabelo(?!\p{L})/giu,'$1pezinho')
  message=semFalaCortada(message) // v29.445.0 (caso Alves): "cortar minha... fazer minha barba"
  // v29.445.0 — caso Alves (28/12/2026, 16h35): a "hoje às 18:00 está livre… Quer que eu reserve?" respondeu "Não fecha não… aí eu vou
  // aí, tá bom?" e ficou sem resposta nem reserva. Dizer que vem, com um horário único oferecido, é sim.
@@ -1677,6 +1682,20 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    console.log('[ju-ia-site] dia do cliente vence o do modelo',JSON.stringify({cliente:diaNoTexto,modelo:doModelo}))
    next.date=diaNoTexto
    diaDoClienteTrocado=true
+  }
+  // v29.447.0 — caso Nícholas (30/12/2026, 11h24): "hoje, estes são os horários: 16:40, 16:45" e ele respondeu "sei que é o último dia
+  // do ano… pode ser 16h45". O modelo leu 31/12 e a JuIA disse "Amanhã meu último horário é 14:45". Quem escolhe uma hora da oferta,
+  // sem escrever outro dia, fica no dia da oferta — só quando a nossa última fala citou um dia só.
+  else if(!diaNoTexto&&doModelo&&state?.date&&doModelo!==state.date&&state.date>=today()&&!['cancel','reschedule'].includes(String(ai.intent||''))
+   &&!/\b(outro dia|proxim[oa]|semana|mes que vem|dia seguinte|depois de|vespera|feriado|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(qData)){
+   const horaEscolhida=extractRequestedTime(message)
+   const ofertaCrua=String([...(Array.isArray(body.history)?body.history:[])].reverse().find((h:any)=>h&&h.role==='assistant')?.content||'')
+   const marcas=[...new Set(normalize(ofertaCrua).match(/\bhoje\b|\bamanha\b|\b\d{2}\/\d{2}\b/g)||[])]
+   const marcaDoDia=(normalize(emDia(state.date)).match(/hoje|amanha|\d{2}\/\d{2}/)||[''])[0]
+   if(horaEscolhida&&ofertaCrua.includes(horaEscolhida)&&marcas.length===1&&marcas[0]===marcaDoDia){
+    console.log('[ju-ia-site] dia da oferta vence o do modelo',JSON.stringify({oferta:state.date,modelo:doModelo}))
+    next.date=state.date
+   }
   }
  }
  // v28.30.4: numa pergunta sem menção de serviço, o modelo às vezes "presume" o serviço
@@ -2388,8 +2407,21 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    &&!/\b(avisa|avise|me (avisar|chamar?|falar?|fale)|da um toque)\b/.test(q37)
   const trocaAberta37=Boolean(next.pending_change_service_new_name)
   const falouDaTroca37=/Troquei o serviço|trocar o serviço|Qual serviço você quer no lugar|Já está reservado|passa a ser/.test(ultima37)
+  // v29.447.0 — caso Thiago (29/12/2026, 18h21): com 13:30 reservado, "tô esperando um compromisso amanhã às 13:00, será que posso te
+  // deixar confirmado até as 19:00?" ouviu "13:00 já está ocupado… 14:10?". Ele pedia prazo para confirmar: a reserva fica, e o
+  // Juliano é avisado de que ainda não é certeza.
+  const pedePrazo37=!mudando37&&!trocaAberta37&&/\b(posso|poderia|consigo|da (pra|para)|sera que|tem como|pode ser|teria como|vou)\b/.test(q37)
+   &&/\b(te confirmar|confirmar|te confirmo|deixar confirmad[oa]|confirmar presenca)\b/.test(q37)
+   &&(/\bate\s+(as?\s+|o\s+)?(\d{1,2}\b|meio.?dia)/.test(q37)||/\b(mais tarde|depois|daqui a pouco|ainda hoje)\b/.test(q37))
+  if(pedePrazo37){
+   const mP=q37.match(/\bate\s+(?:as?\s+|o\s+)?(\d{1,2})(?:\s*[:h]\s*(\d{2}))?(?!\s*\/)/)
+   const prazo37=mP&&Number(mP[1])<=23?`${mP[1].padStart(2,'0')}:${mP[2]||'00'}`:''
+   const prazoServe37=prazo37&&(dia37!==today()||prazo37<hora37)
+   fecha37(`Pode sim${nome37?`, ${nome37}`:''}. Seu horário ${emDia(dia37)} às ${hora37} continua reservado. Se não der para vir, me avise por aqui ${prazoServe37?`até as ${prazo37}`:'assim que souber'}, que eu remarco para você.`)
+   await push37(`Ainda vai confirmar o das ${hora37}`,'prazo-confirmar')
+  }
   // 1) Dúvida se a mudança de dia deu certo (áudio de 22/12, 12h33): diz o que está na agenda e oferece o dia citado.
-  if(duvidaDeMudanca(q37)){
+  else if(duvidaDeMudanca(q37)){
    const nDia=Number(q37.match(/\bdia (\d{1,2})\b/)?.[1]||0)
    let alvo=''
    if(nDia)for(let i=0;i<31&&!alvo;i++){const d=addDaysISO(today(),i);if(Number(d.slice(8,10))===nDia)alvo=d}
@@ -8147,6 +8179,10 @@ No aplicativo do banco vai aparecer o nome "Juliano Bruno Lopes Padilha" e a ins
   const explica:string[]=[]
   if(pedeExplicacaoDe(qE,'barb\\w* express')&&!/m[áa]quina/i.test(reply))explica.push('A Barba Express é feita só na máquina, sem navalha e sem toalha quente.')
   if(pedeExplicacaoDe(qE,'lavagem')&&!/lavagem (é|e) /i.test(reply))explica.push('A lavagem é a do cabelo, feita junto com o corte.')
+  // v29.447.0 — caso Fhilippe (30/12/2026, 09h39): "Mais redesenhar sem navalha?" ficou sem resposta ("Consigo te atender hoje sim!").
+  const navalhaE:any=findService('Barba na navalha com toalha quente')
+  if(!explica.length&&navalhaE&&/\bsem (a )?navalha\b/.test(qE)&&/\?/.test(message)&&qE.length<=80&&/Barba Express/.test(ultimaFalaJuIA)&&/navalha/.test(ultimaFalaJuIA)&&!/m[áa]quina/i.test(reply))
+   explica.push(`Isso, na Barba Express o desenho é feito só na máquina. Se preferir com navalha, é a ${navalhaE.name}, ${money(navalhaE.price)}.`)
   if(explica.length)reply=`${explica.join(' ')}\n\n${reply}`
  }
  // v29.437.0 — repõe a resposta sobre a reserva que já existe (bloco fixo37, no começo da função).

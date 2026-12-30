@@ -3199,5 +3199,43 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   checar('232p depois do ano novo não é hoje (dezembro)', !hoje.startsWith(hoje.slice(0, 4) + '-12-') || Number(hoje.slice(8)) < 12 || !/Hoje|Amanhã/.test(s7.reply), s7.reply)
   console.log('   232:', [s5, s6, s7, a, a2, a3, a4, b, b2, b3, g, s1, s2, s3, s4].map((x) => x.reply).join('\n        --- '))
 }
+// 233. v29.447.0 — revisão de 29 e 30/12/2026: Nícholas ("último dia do ano"), Jônatas (pé do cabelo), Thiago (confirmar até
+// as 19h), Fhilippe (sem navalha?) e Andre (relaxamento). Nomes fictícios.
+{
+  // dia1/dia2 (próximos dias úteis), para o cenário não depender da hora em que roda
+  const rot = (d: string) => d === amanha ? 'amanhã' : `no dia (${d.slice(8)}/${d.slice(5, 7)})`
+  const vagas = { [dia1]: ['16:40', '16:45', '18:00', '19:30'], [dia2]: ['09:00', '14:45'] }
+  const hN = [{ role: 'user', content: 'Ju, bom dia! Tudo bem? Você não consegue fazer cabelo e barba do meu namorado hoje?' }, { role: 'assistant', content: 'Para Corte + Barba Express ' + rot(dia1) + ', estes são os horários disponíveis: 16:40, 16:45. Qual você prefere?' }]
+  const stN = { services: ['Corte + Barba Express'], servicos_escolhidos: ['Corte + Barba Express'], date: dia1, other_person: true }
+  const n1 = await turno({ contexto: ctxCliente('Nilo Teste'), vagas, history: hN, state: stN, msg: 'Sei que é o último dia do ano e não agendamos! Mas não existe essa possibilidade com o Dwight?\nÓtimo, pode ser 16h45', ai: { intent: 'book', reply: 'Certo.', updates: { date: dia2, time: '16:45' } } })
+  checar('233a "último dia do ano" não troca o dia da oferta', n1.state?.date === dia1 && !/último horário|ocupado|reservado por/.test(n1.reply) && (reservou(n1) || /nome/i.test(n1.reply)), [n1.reply, n1.state?.date])
+  const n2 = await turno({ contexto: ctxCliente('Nilo Teste'), vagas, history: hN, state: stN, msg: `Dia ${dia2.slice(8)}/${dia2.slice(5, 7)} às 14h45 tem?`, ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia2, time: '14:45' } } })
+  checar('233b dia escrito pelo cliente continua valendo', n2.state?.date === dia2, [n2.reply, n2.state?.date])
+
+  const hJ = [{ role: 'user', content: 'Preciso fazer minha barba' }, { role: 'user', content: '19:30' }, { role: 'assistant', content: 'Hoje às 19:30 está livre. É corte ou corte + barba?\n*1* — Corte\n*2* — Corte + barba\n*3* — Só a barba' }]
+  const j = await turno({ contexto: ctxCliente('Joel Teste'), vagas, history: hJ, state: { name: 'Joel', date: dia1, time: '19:30', pending_service_pick: { at: new Date().toISOString(), manter: [] } }, msg: 'Barba e fazer o pé do cabelo', ai: { intent: 'book', reply: 'Certo.', updates: { services: ['Barba Express', 'Pezinho (acabamento)'], time: '19:30' } } })
+  checar('233c pé do cabelo é pezinho, não corte', !/Corte/.test(j.reply) && (j.state?.services || []).every((s: string) => !/Corte/.test(s)) && /Pezinho/.test(j.reply), [j.reply, j.state?.services])
+  const j2 = await turno({ contexto: ctxCliente('Joel Teste'), vagas, msg: 'Quero fazer só o pé do cabelo às 19:30', ai: { intent: 'book', reply: 'Certo.', updates: { date: dia1, time: '19:30' } } })
+  checar('233d só o pé do cabelo', !/Corte/.test(j2.reply) && /Pezinho/.test(j2.reply), [j2.reply, j2.state?.services])
+
+  const fut = [{ id: 'b233t', booking_date: dia2, start_time: '13:30:00', service_name: 'Corte de cabelo', service_price: 50, duration_minutes: 40, status: 'confirmed' }]
+  const hT = [{ role: 'user', content: 'Perfeito!' }, { role: 'assistant', content: 'Já está reservado, Tomas: amanhã às 13:30 (Corte de cabelo). Te espero!' }]
+  const t = await turno({ contexto: ctxCliente('Tomas Teste'), vagas, futuros: fut, history: hT, state: { completed: true }, msg: 'eu tô esperando um compromisso amanhã às 13:00 será que posso te deixar confirmado até as 19:00?', ai: { intent: 'availability', reply: 'Vou ver.', updates: { date: dia2, time: '13:00' } } })
+  checar('233e pede prazo para confirmar: mantém a reserva', /13:30/.test(t.reply) && /19:00/.test(t.reply) && !/ocupado|14:/.test(t.reply), t.reply)
+  const t2 = await turno({ contexto: ctxCliente('Tomas Teste'), vagas, futuros: fut, history: hT, state: { completed: true }, msg: 'Posso confirmar mais tarde?', ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('233f confirmar mais tarde', /13:30/.test(t2.reply) && /reservado/.test(t2.reply), t2.reply)
+  const t3 = await turno({ contexto: ctxCliente('Tomas Teste'), vagas, futuros: fut, history: hT, state: { completed: true }, msg: 'Confirmado, até amanhã às 13:30', ai: { intent: 'other', reply: 'Até amanhã!', updates: {} } })
+  checar('233g confirmação comum não cai aqui', !/me avise/.test(t3.reply), t3.reply)
+
+  const hF = [{ role: 'user', content: 'É pq a minha eu quero só baixar e redesenhar fica quanto ?' }, { role: 'assistant', content: 'Para só baixar e redesenhar, a Barba Express fica R$ 35,00 (só na máquina, sem navalha e sem toalha quente). Se quiser, posso verificar um horário para você.' }]
+  const f = await turno({ contexto: {}, nomeWhats: 'Fausto', vagas, history: hF, state: { date: dia1, services: ['Barba Express'], servicos_escolhidos: ['Barba Express'] }, msg: 'Mais redesenhar sem navalha ?', ai: { intent: 'availability', reply: 'Vou ver.', updates: {} } })
+  checar('233h "sem navalha?" é respondida', /máquina/.test(f.reply) && /navalha com toalha quente/.test(f.reply) && (f.state?.services || []).join() === 'Barba Express', [f.reply, f.state?.services])
+
+  const a = await turno({ contexto: ctxCliente('Ari Teste'), vagas, msg: 'Olá Juliano boa tarde tudo bem ? Vc teria horário para fazer um relaxamento as 18:00 hs ?', ai: { intent: 'book', reply: 'Certo.', updates: { services: ['Alisamento / Relaxamento'], date: dia1, time: '18:00' } } })
+  checar('233i relaxamento é serviço dito', !/corte ou corte/i.test(a.reply) && /Relaxamento/.test(a.reply), a.reply)
+  const a2 = await turno({ contexto: ctxCliente('Ari Teste'), vagas, msg: 'Teria horário para fazer um relaxamento as 18:00 hs ?', ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia1, time: '18:00' } } })
+  checar('233j relaxamento mesmo sem o modelo ler', !/corte ou corte/i.test(a2.reply) && (a2.state?.services || []).join() === 'Alisamento / Relaxamento', [a2.reply, a2.state?.services])
+  console.log('   233:', [n1, n2, j, j2, t, t2, t3, f, a, a2].map((x) => x.reply).join('\n        --- '))
+}
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)
