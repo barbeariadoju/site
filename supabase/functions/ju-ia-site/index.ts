@@ -13,6 +13,7 @@ import { normalizeServiceSet as normalizeServiceFamilies, swapWithinFamily, fami
 import { semEmoji } from '../_shared/sem-emoji.ts'
 import { ehTextoFaltaRemarcar, respostaFaltaRemarcar } from '../_shared/falta-remarcar.ts'
 import { textoVemAgora, horaDoAceiteAgora } from '../_shared/vem-agora.ts'
+import { terceiroDoCancelamento, mesmoNome, telefoneInformado, naoSabeONumero } from '../_shared/cancelar-terceiro.ts'
 // v29.193.0 — terça, quarta e quinta (dias fracos) primeiro quando o cliente não tem dia fixo.
 import { selecionarDiasOferta, diaDestaque, somarDias as somarDiasIso, diaDaSemana } from '../_shared/dias-fracos.ts'
 // v29.212.0 — leituras da mensagem do cliente testadas fora deste arquivo (análise de erros de 19/09).
@@ -101,6 +102,7 @@ const PERGUNTAS:{kind:string;flags:string[]}[]=[
  {kind:'pix',flags:['pix_offered']},
  // v29.274.0 — "Qual serviço vai ser? 1/2/3…" (a JuIA não presume mais o serviço).
  {kind:'service_pick',flags:['pending_service_pick']},
+ {kind:'cancel_terceiro',flags:['pending_cancel_terceiro']}, // v29.448.0
 ]
 const flagAberta=(s:any,f:string)=>{const v=s?.[f];return Array.isArray(v)?v.length>0:Boolean(v)}
 // "conflict" usa o pending_cancel_booking_id como parte da própria pergunta — não conta como 'cancel'.
@@ -920,6 +922,9 @@ function servicosDitosPeloCliente(textos:string[],escolhidos:string[]){
 // pigmentação, química, depilação…) só se ele falou daquele serviço.
 const servicoNaoDito=(nome:string,d:{nomes:Set<string>,fams:Set<string>})=>{const f=familiesOfService(nome);return f.size?[...f].some((x:string)=>!d.fams.has(x)):!d.nomes.has(nome)}
 const perguntaQualServico=()=>`É corte ou corte + barba?\n${OPCOES_SERVICO_CONVITE.map((o)=>`*${o.numero}* — ${o.rotulo}`).join('\n')}`
+// v29.448.0 — caso Felipe (30/12/2026, 18h57): "amanhã 11 horas pode ser? já me salvaria" ouviu "está livre. É corte ou corte +
+// barba?" e não respondeu mais; nada dizia que faltava só isso para reservar. Entra quando dia, hora e nome já estão certos.
+const FECHA_COM_O_NUMERO='\n\nResponda com o número para eu reservar.'
 const textFrom=(d:any)=>typeof d?.output_text==='string'?d.output_text.trim():(d?.output||[]).flatMap((x:any)=>x.content||[]).filter((x:any)=>x.type==='output_text').map((x:any)=>x.text).join('\n').trim()
 function parseJSON(text:string){try{return JSON.parse(text.replace(/^```json\s*|\s*```$/g,''))}catch{return null}}
 function serviceSuggestions(chosen:any[]){
@@ -2527,13 +2532,119 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    if(psA)await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':psA},body:JSON.stringify({custom:{title:`Quer vir antes das ${horaB}`,body:`${String(context?.name||next.name||'Cliente')} pediu para ser atendido antes, se der. Responda no WhatsApp.`,url:'/admin-agenda.html?app=1',tag:`antes-${verifiedPhone}`}})}).catch(()=>{})
   }
  }
+ // v29.448.0 — caso Kelvin (31/12/2026, 09h18): "consegue cancelar o do Nicolas hoje?" ouviu duas vezes "não há horário
+ // reservado neste número, então não precisa cancelar nada". Pedido do Juliano: pedir o número em que está o agendamento e
+ // lembrar até que horas ficamos hoje, se ele mudar de ideia. Com reserva própria no telefone, o pedido também não pode cair
+ // no cancelamento direto, que derrubaria o horário de quem escreveu. Só cancela quando número E nome batem com a reserva; o
+ // resto vai para o Juliano, sem contar ao cliente o que há na agenda de outra pessoa. Texto em _shared/cancelar-terceiro.ts.
+ let cancelTerceiro=false
+ if(!pediuHumano&&!chegadaTratada&&verifiedPhone){
+  const qT=normalize(message)
+  const pend=state?.pending_cancel_terceiro&&Date.now()-Date.parse(String(state.pending_cancel_terceiro.at||''))<6*3600*1000?state.pending_cancel_terceiro:null
+  const dito=terceiroDoCancelamento(qT)
+  const foneT=telefoneInformado(message)
+  const comoEscreveu=(n:string)=>{const w=String(message).split(/[^\p{L}]+/u).find((x:string)=>normalize(x)===n)||n;return primeiroNome(w,'')}
+  const doNome=(p:any)=>p.nome?`o horário ${p.de} ${p.nome}`:'esse horário'
+  const fechaT=()=>{
+   cancelTerceiro=true;chegadaTratada=true
+   actions=[]
+   next.date=null;next.time=null;next.period=null;next.services=[];next.asap=false;chosen=[]
+   for(const p of PERGUNTAS)for(const f of p.flags){if(f in next)delete next[f]}
+  }
+  const pushT=async(title:string,corpo:string)=>{
+   const ps=Deno.env.get('PUSH_WEBHOOK_SECRET')?.trim()
+   if(ps)await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push`,{method:'POST',headers:{'Content-Type':'application/json','x-webhook-secret':ps},body:JSON.stringify({custom:{title,body:corpo,url:'/admin-agenda.html?app=1',tag:`cancel-terceiro-${verifiedPhone}`}})}).catch(()=>{})
+  }
+  const quemPede=String(context?.name||body?.whatsapp_name||verifiedPhone)
+  const passaAoJuliano=async(p:any,motivo:string)=>{
+   fechaT();next.pending_cancel_terceiro=null
+   reply=`Certo. Já avisei o Juliano para cancelar ${doNome(p)}, e ele te confirma por aqui.`
+   intent='handoff';handoff=true;replyHumanoFixo=reply
+   await pushT('Pedido para cancelar o horário de outra pessoa',`${quemPede} pediu para cancelar ${doNome(p)}. ${motivo} Cancele na Agenda e confirme no WhatsApp.`)
+  }
+  // Reserva deste telefone no nome citado ("cancela o do Pedro", e o Pedro está neste número): fluxo normal.
+  let nomesDaqui:any[]=[]
+  if(dito?.nome&&upcomingBookings.length){
+   const {data:nd}=await supabase.from('bookings').select('id,customer_name').in('id',upcomingBookings.map((b:any)=>b.id))
+   nomesDaqui=Array.isArray(nd)?nd:[]
+  }
+  const ehDaqui=dito?(dito.nome?nomesDaqui.some((b:any)=>mesmoNome(dito.nome,b.customer_name)):upcomingBookings.length>0):false
+  // "Quero cancelar meu horário de hoje" sem reserva neste telefone: foi marcado com outro número.
+  const proprioSemReserva=!dito&&!pend&&!upcomingBookings.length&&!bookingsEmAndamento.length&&!noticiaDificil(message)
+   &&/\b(cancel(ar|a|e)|desmarc(ar|a)|desmarque)\b/.test(qT)&&!/\bnao\b[^.!?]{0,20}\b(cancel|desmarc)|\bse\b[^.!?]{0,20}\bcancelar\b|\b(regra|politica|multa|taxa|prazo|como funciona|exame|consulta)\b/.test(qT)
+   &&/\b(meu|minha|o|a)\s+(horario|agendamento|reserva|corte|barba)\b/.test(qT)
+  if(foneT&&(pend||(dito&&!ehDaqui))){
+   const p=pend||{nome:dito?.nome?comoEscreveu(dito.nome):'',de:dito?.de||'de'}
+   const {data:doFone}=await supabase.rpc('phone_upcoming_bookings',{p_phone:foneT})
+   const lista:any[]=Array.isArray(doFone)?doFone:[]
+   const {data:comNome}=lista.length?await supabase.from('bookings').select('id,customer_name').in('id',lista.map((b:any)=>b.id)):{data:[]}
+   // O nome vem do pedido ou da própria resposta ("João, 11 9…"). Sem nome batendo, quem decide é o Juliano.
+   const palavras=[p.nome,...String(message).split(/[^\p{L}]+/u)].filter((x:any)=>String(x||'').length>=3)
+   const batem=lista.map((b:any)=>({...b,customer_name:(comNome||[]).find((x:any)=>x.id===b.id)?.customer_name||''}))
+    .filter((b:any)=>p.nome?mesmoNome(p.nome,b.customer_name):palavras.some((w:string)=>mesmoNome(w,b.customer_name)))
+   const deHojeT=p.hoje?batem.filter((b:any)=>String(b.booking_date).slice(0,10)===today()):[]
+   const alvo=batem.length===1?batem[0]:deHojeT.length===1?deHojeT[0]:null
+   if(alvo){
+    const {data:cRows,error:cErr}=await supabase.rpc('whatsapp_cancel_booking',{p_phone:foneT,p_booking_id:alvo.id})
+    const feito=Array.isArray(cRows)?cRows[0]:cRows
+    if(cErr||!feito)await passaAoJuliano(p,'O cancelamento automático falhou.')
+    else{
+     fechaT();next.pending_cancel_terceiro=null;next.dismissed=true
+     const quandoT=`${String(alvo.booking_date).slice(0,10)===today()?'hoje':formatDateBR(alvo.booking_date)} às ${String(alvo.start_time).slice(0,5)}`
+     reply=`Pronto, cancelei ${doNome(p)}: ${quandoT} (${alvo.service_name}). Quando quiser remarcar, é só me chamar por aqui.`
+     intent='other';handoff=false
+     await pushT('❌ Agendamento cancelado pela JuIA',`${alvo.customer_name}, ${quandoT} (${alvo.service_name}). Quem pediu foi ${quemPede}, por outro número.`)
+     await notifyWaitlistIfMatch(supabase,alvo.booking_date,alvo.start_time)
+    }
+   }else if(!lista.length&&!p.tentou){
+    fechaT();next.pending_cancel_terceiro={...p,tentou:true,at:new Date().toISOString()}
+    reply=`Não encontrei horário marcado nesse número. Pode conferir se é esse mesmo, com o DDD? Se não tiver outro, me avise que eu passo para o Juliano cancelar.`
+    intent='other';handoff=false
+   }else await passaAoJuliano(p,`Número informado: ${foneT}. ${lista.length?'Há reserva nesse número, mas não deu para ter certeza de qual é':'Não há reserva nesse número'}.`)
+  }else if(pend&&(naoSabeONumero(qT)||(pend.tentou&&/\b(e esse|esse mesmo|so tenho esse|nao tem outro)\b/.test(qT)))){
+   await passaAoJuliano(pend,'Não soube informar o número.')
+  }else if((dito&&!ehDaqui)||proprioSemReserva){
+   // Já cancelado hoje (pelo cliente ou pelo Juliano): diz isso, em vez de pedir número.
+   let jaCancelado:any=null
+   if(proprioSemReserva){
+    const {data:cz}=await supabase.from('bookings').select('booking_date,start_time').in('customer_phone',[verifiedPhone,verifiedPhone.replace(/^55/,'')]).eq('status','cancelled').gte('booking_date',today()).gte('updated_at',new Date(Date.now()-24*3600*1000).toISOString()).limit(1)
+    jaCancelado=(Array.isArray(cz)?cz:[]).find((b:any)=>b?.booking_date)||null
+   }
+   const nomeT=dito?.nome?comoEscreveu(dito.nome):''
+   fechaT();intent='other';handoff=false
+   if(jaCancelado){
+    reply=`Seu horário de ${formatDateBR(jaCancelado.booking_date)} às ${String(jaCancelado.start_time).slice(0,5)} já está cancelado. Quando precisar, é só chamar por aqui.`
+    next.dismissed=true
+   }else{
+    const ehHoje=/\bhoje\b/.test(qT)||Boolean(pend?.hoje)
+    // Só vale lembrar o fechamento de hoje se ainda der tempo de vir.
+    const ateHoje=ehHoje&&!pend&&!naoAbrePelaSemana(today())&&(await fechamentoDoDiaMin(supabase,today()))-agoraMinutosSP()>=120&&!closures.some((c:any)=>c.date===formatDateBR(today()))
+     ?` Se mudar de ideia, hoje ficamos até as ${await atendeAteH(supabase,today())}h.`:''
+    const p={nome:nomeT||pend?.nome||(proprioSemReserva?primeiroNome(context?.name||body?.whatsapp_name,''):''),de:dito?.nome?dito.de:(pend?.de||'de'),hoje:ehHoje,at:new Date().toISOString()}
+    next.pending_cancel_terceiro=p
+    const bD=upcomingBookings[0]
+    const daqui=bD?` Neste número o que está marcado é ${String(bD.booking_date).slice(0,10)===today()?'hoje':formatDateBR(bD.booking_date)} às ${String(bD.start_time).slice(0,5)} (${bD.service_name}), e ele continua reservado; se for esse, responda "pode cancelar o meu".`:''
+    reply=proprioSemReserva
+     ?`Não encontrei horário marcado neste número. Me passa o número de WhatsApp em que ele foi marcado, com DDD, que eu cancelo.${ateHoje}`
+     :pend?`Certo, ${doNome(p)}. Só falta o número de WhatsApp em que ele foi marcado, com DDD. Se não tiver, me avise que eu passo para o Juliano.`
+     :p.nome?`Claro. Para eu cancelar ${doNome(p)}, me passa o número de WhatsApp em que ele foi marcado, com DDD?${daqui}${ateHoje}`
+     :`Claro. Me passa o nome da pessoa e o número de WhatsApp em que o horário foi marcado, com DDD, que eu cancelo.${ateHoje}`
+   }
+  }else if(pend&&pend.nome&&/^(e )?(o |a )?(do|da|de) [a-z]+[\s.!]*$/.test(qT.trim())){
+   // "O do nicholas", logo depois do pedido do número.
+   fechaT();intent='other';handoff=false
+   reply=`Certo, ${doNome(pend)}. Só falta o número de WhatsApp em que ele foi marcado, com DDD. Se não tiver, me avise que eu passo para o Juliano.`
+  }
+ }
  // v29.350.0 — caso Carlos (05/11/2026, 17h38): horário das 18:00, perguntou "As 18 h mesmo? / Ou vai atrasar um
  // pouco??" e ouviu "Você já está reservado hoje às 18:00… se quiser mudar o horário ou o serviço, é só me dizer" —
  // a pergunta (a barbearia está atrasada?) ficou sem resposta. Só o Juliano sabe se está atrasado: a JuIA confirma o
  // horário, diz que qualquer atraso ele avisa, e o Juliano recebe o push para avisar se for o caso.
  if(!pediuHumano&&!chegadaTratada&&verifiedPhone){
   const qP=normalize(message)
-  const perguntaPontual=/\?/.test(String(message))&&!clienteAtrasado(qP)&&!/\b(vou|vamos|eu)\s+(me\s+)?(atras|demor)/.test(qP)&&(/\b(vai|vao|ta|esta|tao|estao|tem)\s+(um pouco\s+)?(atras|demor)\w*/.test(qP)||/\b(as\s+)?\d{1,2}\s*(h|:\d{2})\s*(\d{2})?\s*(mesmo|certinho|certo)\b/.test(qP)||/\bno horario (mesmo|certinho|certo)\b/.test(qP))
+  const perguntaPontual=/\?/.test(String(message))&&!clienteAtrasado(qP)&&!/\b(vou|vamos|eu)\s+(me\s+)?(atras|demor)/.test(qP)&&(/\b(vai|vao|ta|esta|tao|estao|tem)\s+(um pouco\s+)?(atras|demor)\w*/.test(qP)||/\b(as\s+)?\d{1,2}\s*(h|:\d{2})\s*(\d{2})?\s*(mesmo|certinho|certo)\b/.test(qP)||/\bno horario (mesmo|certinho|certo)\b/.test(qP)
+   // v29.448.0 — caso Kelvin (30/12/2026, 16h10): "vai conseguir me atender pontualmente às 4h45?" ouviu "você já está reservado".
+   ||/\bpontual(mente)?\b/.test(qP))
   const deHoje=perguntaPontual?(bookingsEmAndamento[0]||upcomingBookings.find((b:any)=>b&&b.booking_date===today())):null
   if(deHoje&&!/\b(cancel|remarc|outro dia|mudar|trocar)/.test(qP)){
    chegadaTratada=true
@@ -3281,16 +3392,16 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // JuIA explica a regra como ela é para o cliente: agradecimento pelos 10 primeiros atendimentos, uma única vez.
  // Segue sem anunciar encerramento nem prazo (v29.313.0). Vale só para quem tem ou teve ponto: cliente sem
  // histórico (`completed_visits` < 10, 0 ponto, 0 prêmio) ouviria uma promessa que não existe para ele.
- const falaDePontos=/\b(pontos?|pontu\w+|fidelidade|premios?|cartao|carimbos?|junt\w+|acumul\w+|gratis|por (nossa|conta da) c\w+)\b/.test(normalizedQuestion)
+ const falaDePontos=/\b(pontos?|pontu(?!al)\w+|fidelidade|premios?|cartao|carimbos?|junt\w+|acumul\w+|gratis|por (nossa|conta da) c\w+)\b/.test(normalizedQuestion)
  const perguntaSeRecomeca=falaDePontos&&/\b(mais (10|dez|pontos|um|outro)|outros? (10|dez|premio|corte gratis)|outra vez|de novo|novamente|recomec\w+|comeca\w* (tudo |a contar |a juntar )?(de novo|do zero|outra)|continu\w+ (a )?(junt|pontu|acumul|valendo)\w*|volt\w+ a (junt|pontu|cont)\w+|zer(a|ou|ar|ado)|depois (do|que) .{0,25}(premio|ganh\w+)|proximo premio|sempre que)\b/.test(normalizedQuestion)
  const temHistoricoDePontos=points>0||rewards>0||Number(context?.completed_visits||0)>=10
  // v29.420.0 (16/12/2026): fidelidade zerada para todos; a explicação "uma vez só" só vale para quem ainda tem prêmio.
- if((/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)||perguntaSeRecomeca)&&!fidelidadeAberta(context)&&!pediuHumano&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
+ if((/\b(pontos?|pontua(?!l)\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)||perguntaSeRecomeca)&&!fidelidadeAberta(context)&&!pediuHumano&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
   // sem isso o modelo respondeu "é só continuar juntando!" no simulador (130a)
   reply=`${customerFirstName?customerFirstName+', n':'N'}o momento a barbearia não trabalha com programa de pontos.`
   intent='faq';handoff=false;actions=[]
  }
- else if(context?.fidelidade_excecao===true&&!perguntaSeRecomeca&&!pediuHumano&&/\b(pontos?|pontua\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
+ else if(context?.fidelidade_excecao===true&&!perguntaSeRecomeca&&!pediuHumano&&/\b(pontos?|pontua(?!l)\w*|fidelidade|carimbos?|premios?)\b/.test(normalizedQuestion)&&!/\bclube\b|assinatura|mensalidade/.test(normalizedQuestion)){
   // o modelo tem a regra geral ("não existe programa"); para a exceção quem responde é o saldo do banco
   reply=rewards>0?`${customerFirstName}, você tem ${rewards} serviço(s) por nossa conta pra usar.`:`${customerFirstName}, você está com ${points} de 10 pontos. Faltam ${Math.max(0,10-points)} para um serviço por nossa conta.`
   intent='faq';handoff=false;actions=[]
@@ -3365,7 +3476,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // ou a nossa última fala citou o agendamento) — "tem outro horário?" numa reserva nova não é isso.
  const querRemarcarAgora=upcomingBookings.length>0&&querRemarcar(normalizedQuestion)&&(Boolean(next.pending_cancel_booking_id)||ai.intent==='cancel'||ai.intent==='reschedule'||/agendamento|seu hor[aá]rio|est[aá] guardado|confirmo presen/i.test(ultimaFalaJuIA))
  const rescheduleAsk=(includesAny(normalizedQuestion,['remarcar','reagendar','mudar meu agendamento','mudar o agendamento','mudar esse agendamento','mudar de dia','mudar o dia','mudar de horario','mudar o horario','trocar de horario','trocar o horario','trocar de dia','trocar o dia','posso mudar pra','posso mudar para','quero mudar pra','quero mudar para','mudar para outro dia','mudar para outro horario'])||arrivalTimeAsk||querRemarcarAgora)&&!changeServiceAsk&&!chegadaTratada&&!reservaConsultada
- const cancelAsk=includesAny(normalizedQuestion,['pode cancelar','cancelar meu','cancela meu','quero cancelar','desmarcar','cancelamento','ja marquei em outro','marquei em outro lugar','nao vou mais poder ir','cancela o ','cancelar o ','cancela esse','cancelar esse','cancela pra mim','cancelar pra mim','cancela a ','cancelar a '])
+ const cancelAsk=!cancelTerceiro&&includesAny(normalizedQuestion,['pode cancelar','cancelar meu','cancela meu','quero cancelar','desmarcar','cancelamento','ja marquei em outro','marquei em outro lugar','nao vou mais poder ir','cancela o ','cancelar o ','cancela esse','cancelar esse','cancela pra mim','cancelar pra mim','cancela a ','cancelar a '])
  // "Não quero cancelar" contém a substring "quero cancelar", então cancelAsk também
  // disparava aqui — bug real (28/07/2026): cliente disse "Não quero cancelar, quero
  // mudar o serviço de corte para barba" e ficou preso perguntando "quer mesmo cancelar?"
@@ -5451,12 +5562,12 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
   // v29.347.0 — caso Anderson (04/11/2026, 17h43): "Horário parte da manhã sábado agora" ouviu "hoje a agenda já está
   // cheia" + lista de espera de HOJE. O "agora" ali é "agora que estou falando", o dia pedido é sábado. Dia citado vence.
   &&!weekdayDatesMentioned(normalizedQuestion,today()).length&&!/\bamanha\b|\bdepois de amanha\b|\bdia \d{1,2}\b|\b\d{1,2}\/\d{1,2}\b/.test(normalizedQuestion)
- if(pedeAgora&&intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&!bareCabeloAsk&&!bareBarbaAsk){
+ if(pedeAgora&&!chegadaTratada&&intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&!bareCabeloAsk&&!bareBarbaAsk){
   next.date=today();next.asap=true;next.period=undefined
   if(intent!=='book')intent='availability'
   handoff=false
  }
- if(intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&availabilityAsk&&!bareCabeloAsk&&!bareBarbaAsk){
+ if(intent!=='cancel'&&intent!=='reschedule'&&intent!=='change_service'&&intent!=='update_products'&&intent!=='join_waitlist'&&!chegadaTratada&&availabilityAsk&&!bareCabeloAsk&&!bareBarbaAsk){
   if(!next.date&&includesAny(normalizedQuestion,['agora','hoje']))next.date=today()
   intent='availability'
   handoff=false
@@ -6444,7 +6555,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
       chosen=sepUsual.ficam;next.services=chosen.map((s:any)=>s.name)
       next.pending_service_pick={at:new Date().toISOString(),manter:next.services}
       const abre=`${emDia(next.date)} às ${effectiveTime} está livre.`
-      reply=`${abre.charAt(0).toUpperCase()+abre.slice(1)} ${perguntaServicoMantendo(chosen)}`
+      reply=`${abre.charAt(0).toUpperCase()+abre.slice(1)} ${perguntaServicoMantendo(chosen)}${chosen.length?'':FECHA_COM_O_NUMERO}`
       actions=OPCOES_SERVICO_CONVITE.map((o)=>({label:`${o.numero} — ${o.nome}`,message:String(o.numero)}))
       respostaConferidaNaAgenda=true
       intent='other';handoff=false
@@ -6983,7 +7094,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
     else{
      chosen=[];next.services=[]
      next.pending_service_pick={at:new Date().toISOString()}
-     reply=perguntaQualServico()
+     reply=perguntaQualServico()+(next.date&&next.time&&next.name?FECHA_COM_O_NUMERO:'')
      actions=OPCOES_SERVICO_CONVITE.map((o)=>({label:`${o.numero} — ${o.nome}`,message:String(o.numero)}))
      intent='other';handoff=false
     }
@@ -7028,7 +7139,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
    // v29.406.0 — caso Valdir (10/12/2026): só falta o serviço = a lista numerada, anotada como pergunta aberta,
    // para o "1" seguinte reservar (antes ouvia "Obrigado! Se precisar de horário…").
    next.pending_service_pick={at:new Date().toISOString()}
-   reply=perguntaQualServico()
+   reply=perguntaQualServico()+FECHA_COM_O_NUMERO
    actions=OPCOES_SERVICO_CONVITE.map((o)=>({label:`${o.numero} — ${o.nome}`,message:String(o.numero)}))
    intent='other'
   }
@@ -7522,7 +7633,7 @@ Retorne SOMENTE JSON válido: {"reply":"...","intent":"faq|services|availability
  // v29.186.0 (caso Guilherme, 12/09/2026, 08h08): "Esse é meu número pessoal, o antigo tô usando só
  // pra trabalho" foi ignorado — a JuIA respondeu só a pergunta de horário e o Juliano teve que
  // perguntar o número antigo na mão. Troca de número é cadastro: reconhece e avisa o Juliano.
- const trocouNumero=/\b(numero|contato|whats(app)?|celular) (novo|pessoal|atual|de agora)\b|\b(novo|outro) (numero|whats(app)?|contato|celular)\b|(troquei|mudei) (de|o|meu) (numero|chip|celular|whats(app)?)|\bnumero antigo\b/.test(normalizedQuestion)
+ const trocouNumero=!cancelTerceiro&&/\b(numero|contato|whats(app)?|celular) (novo|pessoal|atual|de agora)\b|\b(novo|outro) (numero|whats(app)?|contato|celular)\b|(troquei|mudei) (de|o|meu) (numero|chip|celular|whats(app)?)|\bnumero antigo\b/.test(normalizedQuestion)
  if(trocouNumero){
   const antigo=extractPhoneFromMessage(message)
   reply=`Anotado: vou pedir pro Juliano atualizar seu cadastro com este número${antigo?` (o antigo era ${antigo})`:''}. ${reply}`.trim()

@@ -1,3 +1,19 @@
+## 29.448.0 — Cancelar o horário de outra pessoa e revisão das conversas de 30 e 31/12
+
+- **Kelvin (31/12, pedido do Juliano):** "consegue cancelar o do Nicolas hoje?" ouviu duas vezes "não há horário reservado neste
+  número, então não precisa cancelar nada". Agora a JuIA pede o número de WhatsApp em que o horário foi marcado e, se for para hoje,
+  lembra até que horas ficamos (lido do banco, com pelo menos 2 h de folga).
+  - Só cancela quando número **e** nome batem com a reserva. Se não batem, ou se a pessoa não sabe o número, o Juliano recebe o aviso,
+    e o cliente não fica sabendo o que há na agenda de outra pessoa.
+  - Quem pede e tem horário próprio não perde o dele: antes, "cancela o do Nicolas" cairia no cancelamento direto.
+  - "Quero cancelar meu horário" sem reserva neste telefone também pede o número. "Favor cancelar" solto segue como antes (caso José).
+  - Contato compartilhado pelo WhatsApp passa a ser lido como número.
+- **Kelvin (30/12):** "vai me atender pontualmente às 4h45?" ouviu "você já está reservado". Agora recebe a resposta, e o Juliano, o
+  aviso. No teste apareceram dois erros vizinhos: "agora" no meio da frase virava pedido de vaga, e "pontualmente" caía no programa de pontos.
+- **Felipe (30/12):** com dia e hora certos, a pergunta do serviço termina com "Responda com o número para eu reservar".
+- **Giovane (30/12):** comprovante de atendimento já concluído no Pix recebe "está tudo certo", sem prometer uma confirmação que não vinha.
+- Cenário 234 do simulador e `tests/unit/cancelar-terceiro.spec.js`. O 212b já falhava antes desta versão.
+
 ## 29.447.0 — Revisão das conversas de 29 e 30/12
 
 - **Nícholas (30/12):** a JuIA ofereceu 16:40 e 16:45 para hoje; ele respondeu "sei que é o último dia do ano… pode ser 16h45" e ouviu

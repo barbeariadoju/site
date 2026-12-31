@@ -83,6 +83,8 @@ type Cenario = {
   agoraLivre?: string // horario_agora: a cadeira está livre nos próximos minutos (v29.443.0)
   diasExtras?: string[] // dias_abertos_extra: segunda fixa, dia avulso (v29.445.0)
   abreExtra?: string // hora em que o dia extra abre (schedule_blocks), ex.: '14:00:00'
+  futurosDe?: Record<string, any[]> // reservas em OUTROS telefones (v29.448.0)
+  nomes?: any[] // bookings por id: { id, customer_name }
   fechamento?: Record<string, string> // closing_rule.latest_end por dia esticado pelo Juliano (v29.392.0)
 }
 const turno = async (c: Cenario) => {
@@ -96,7 +98,7 @@ const turno = async (c: Cenario) => {
       : c.abreExtra && q.filtros?.some((f: any) => f[1] === 'all_day' && f[2] === false) ? [{ start_time: '08:00:00', end_time: c.abreExtra }] : [],
     customer_benefits: () => [], site_chat_messages: () => null, conversation_leads: () => null,
     customer_profiles: () => [], whatsapp_attribution: () => [],
-    bookings: (q) => q.op === 'select' ? (q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'status' && f[2] === 'completed') ? (c.concluidos || [])
+    bookings: (q) => q.op === 'select' && c.nomes && q.filtros?.some((f: any) => f[0] === 'in' && f[1] === 'id') ? c.nomes.filter((n) => q.filtros!.some((f: any) => f[1] === 'id' && f[2].includes(n.id))) : q.op === 'select' ? (q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'status' && f[2] === 'completed') ? (c.concluidos || [])
       : q.filtros?.some((f: any) => f[0] === 'eq' && f[1] === 'id' && f[2] === 'bk-novo') && q.filtros?.some((f: any) => f[0] === 'single')
         ? { service_price: 0, discount_amount: 50, discount_reason: c.clubeCobre ? 'Clube do Ju' : null, club_subscription_id: c.clubeCobre ? 'sub1' : null }
         : [{ id: 'bk-novo' }]) : null,
@@ -109,7 +111,7 @@ const turno = async (c: Cenario) => {
   respostas.rpc = {
     dias_abertos_extra: () => (c.diasExtras || []).map((d) => ({ dia: d })),
     get_customer_commercial_context: () => c.contexto || {},
-    phone_upcoming_bookings: () => c.futuros || [],
+    phone_upcoming_bookings: (a: any) => c.futurosDe?.[a.p_phone] || (c.futurosDe && a.p_phone !== '5511900000001' ? [] : c.futuros || []),
     phone_current_bookings: () => c.emAndamento || [],
     adotar_reserva_numero_parecido: () => (c.parecida ? [c.parecida] : []),
     phone_match_key: () => '1100000001',
@@ -3236,6 +3238,41 @@ const histSamuel = ['Tem horário disponível', 'Para hj', 'É, mas vocês vão 
   const a2 = await turno({ contexto: ctxCliente('Ari Teste'), vagas, msg: 'Teria horário para fazer um relaxamento as 18:00 hs ?', ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia1, time: '18:00' } } })
   checar('233j relaxamento mesmo sem o modelo ler', !/corte ou corte/i.test(a2.reply) && (a2.state?.services || []).join() === 'Alisamento / Relaxamento', [a2.reply, a2.state?.services])
   console.log('   233:', [n1, n2, j, j2, t, t2, t3, f, a, a2].map((x) => x.reply).join('\n        --- '))
+}
+// 234. v29.448.0 — caso Kelvin (31/12/2026): cancelar o horário de outra pessoa, marcado em outro telefone. Nomes fictícios.
+{
+  const dele = [{ id: 'b234', booking_date: hoje, start_time: '23:45:00', service_name: 'Corte + Lavagem', customer_name: 'Nícolas Souza', status: 'confirmed' }]
+  const base = { contexto: ctxCliente('Kleber Teste'), futurosDe: { '5535900000002': dele }, nomes: [{ id: 'b234', customer_name: 'Nícolas Souza' }, { id: 'meu', customer_name: 'Kleber Teste' }], fechamento: { [hoje]: '23:59' } }
+  const ia = { intent: 'cancel', reply: 'Certo.', updates: {} }
+  const a = await turno({ ...base, ai: ia, msg: 'Oi, Dwight, bom dia, tudo bem? Dwight, você consegue cancelar o do Nicholas hoje? A gente tá muito atarefado aqui e não vai ter como ele fazer a barba.' })
+  checar('234a pede o número em que está o agendamento', /horário do Nicholas/.test(a.reply) && /número de WhatsApp/.test(a.reply) && !/não precisa cancelar/.test(a.reply) && !cancelou(a) && !a.handoff, a.reply)
+  const b = await turno({ ...base, ai: ia, state: a.state, msg: 'Oi, Dwight. O Nicholas pediu pra mim cancelar o cabelo dele porque a gente não vai conseguir aí, tá bom?' })
+  checar('234b repetiu o pedido: só falta o número', /Só falta o número/.test(b.reply) && b.reply !== a.reply && !cancelou(b), b.reply)
+  const b2 = await turno({ ...base, ai: { intent: 'other', reply: 'Certo.', updates: {} }, state: a.state, msg: 'O do nicholas' })
+  checar('234c "O do nicholas"', /Só falta o número/.test(b2.reply), b2.reply)
+  const d = await turno({ ...base, ai: { intent: 'other', reply: 'Certo.', updates: {} }, state: a.state, msg: '35 90000-0002' })
+  const rpcD = d.chamadas.find((x: any) => x.alvo === 'whatsapp_cancel_booking')
+  checar('234d número e nome batem: cancela o dele', rpcD?.args?.p_phone === '5535900000002' && rpcD?.args?.p_booking_id === 'b234' && /Pronto, cancelei o horário do Nicholas: hoje às 23:45/.test(d.reply) && !d.state?.pending_cancel_terceiro, [d.reply, rpcD])
+  const e = await turno({ ...base, ai: { intent: 'other', reply: 'Certo.', updates: {} }, state: { pending_cancel_terceiro: { nome: 'Pedro', de: 'do', at: new Date().toISOString() } }, msg: '35 90000-0002' })
+  checar('234e nome não bate: não cancela, não conta de quem é, avisa o Juliano', !cancelou(e) && e.handoff === true && /avisei o Juliano/.test(e.reply) && !/colas|23:45/.test(e.reply) && e.saidas.some((s: any) => /send-push/.test(s.url)), e.reply)
+  const f = await turno({ ...base, ai: { intent: 'other', reply: 'Certo.', updates: {} }, state: a.state, msg: '11 90000-0003' })
+  checar('234f número sem reserva: pede para conferir', /Não encontrei horário marcado nesse número/.test(f.reply) && f.state?.pending_cancel_terceiro?.tentou === true && !f.handoff, f.reply)
+  const g = await turno({ ...base, ai: { intent: 'other', reply: 'Certo.', updates: {} }, state: a.state, msg: 'Não tenho o número dele aqui' })
+  checar('234g não sabe o número: Juliano cancela', g.handoff === true && /avisei o Juliano para cancelar o horário do Nicholas/.test(g.reply), g.reply)
+  const meu = [{ id: 'meu', booking_date: dia1, start_time: '16:45:00', service_name: 'Corte de cabelo', status: 'confirmed' }]
+  const h = await turno({ ...base, futuros: meu, ai: ia, msg: 'Cancela o do Nicholas por favor' })
+  checar('234h quem pede tem horário próprio: o dele NÃO é cancelado', !cancelou(h) && /número de WhatsApp/.test(h.reply) && /continua reservado/.test(h.reply), h.reply)
+  const h2 = await turno({ ...base, futuros: meu, ai: ia, state: h.state, msg: 'Pode cancelar o meu' })
+  checar('234i "pode cancelar o meu": cancela o próprio', cancelou(h2), h2.reply)
+  const i = await turno({ ...base, futuros: [{ ...dele[0], booking_date: dia1 }], ai: ia, msg: 'Cancela o do Nicholas por favor' })
+  checar('234j o Nicholas está neste número: cancela direto', cancelou(i) && !/número de WhatsApp/.test(i.reply), i.reply)
+  const j = await turno({ ...base, ai: ia, msg: 'Quero cancelar meu horário de hoje' })
+  checar('234k horário próprio marcado com outro número', /neste número/.test(j.reply) && /com DDD/.test(j.reply) && !cancelou(j), j.reply)
+  const p = await turno({ contexto: ctxCliente('Kleber Teste'), futuros: [{ id: 'hj', booking_date: hoje, start_time: '23:50:00', service_name: 'Corte de cabelo', status: 'confirmed' }], ai: { intent: 'other', reply: 'Certo.', updates: {} }, msg: '🎙️ Oi, boa tarde, tudo bem? Você vai conseguir me atender pontualmente às 11h50? É que eu vou colocar um bolo no forno agora.' })
+  checar('234l "pontualmente?" é respondida', /segue às 23:50/.test(p.reply) && /te avisa/.test(p.reply), p.reply)
+  const fe = await turno({ contexto: {}, nomeWhats: 'Flavio', vagas: { [dia1]: ['08:30', '11:00', '13:30'] }, state: { date: dia1 }, history: [{ role: 'user', content: 'Tem horário livre pra hj?' }, { role: 'assistant', content: 'Poxa, Flavio, hoje a agenda já está cheia. Se preferir garantir, tenho 08:30, 11:00 ou 13:30.' }], ai: { intent: 'availability', reply: 'Certo.', updates: { date: dia1, time: '11:00' } }, msg: '11 horas então pode ser?\nJá me salvaria' })
+  checar('234m só falta o serviço: diz que o número já reserva', !reservou(fe) && /É corte ou corte \+ barba\?/.test(fe.reply) && /Responda com o número para eu reservar/.test(fe.reply), fe.reply)
+  console.log('   234:', [a, b, b2, d, e, f, g, h, h2, i, j, p].map((x) => x.reply).join('\n        --- '))
 }
 console.log(`\n${ok} ok, ${falhou} falharam`)
 if (falhou) Deno.exit(1)

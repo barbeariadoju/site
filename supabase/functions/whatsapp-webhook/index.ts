@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { semEmoji } from '../_shared/sem-emoji.ts'
 import { primeiroNome } from '../_shared/comprovante.ts'
 import { telefoneCanonicoWhatsapp } from '../_shared/telefone-whatsapp.ts'
+import { contatoParaTexto } from '../_shared/cancelar-terceiro.ts'
 import { ehCodigoInterno, telefoneJuntoDoCodigo, gemeaComTelefone } from '../_shared/codigo-interno.ts'
 import { diasPedidos, pediuLembrete, dataDoLembrete } from '../_shared/adiar-convite.ts'
 import { mensagemPrazo, diasDaOpcao, linhaValor, somarDiasIso, retornoTipicoDias, mensagemServicoConvite, servicoDaResposta, recusaDoConvite, aceiteTrazDiaOuHora, pedeOutroDiaSemDizer, PERGUNTA_OUTRO_DIA } from '../_shared/convite-retorno.ts'
@@ -796,7 +797,13 @@ Deno.serve(async (request: Request) => {
             // v29.443.0 (caso Jose, 24/12): pagou na cadeira, às 14h51, e ouviu que o horário das 14:05 "segue reservado".
             const agoraPix = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16)
             const jaAtendido = String(b.status) === 'completed' || `${b.booking_date} ${String(b.start_time).slice(0, 5)}` <= agoraPix
-            await sendWhatsapp(phone, jaAtendido
+            // v29.448.0 (caso Giovane, 30/12): o cupom já dizia "pago no Pix" e o cliente ouviu "te confirmo assim que ele
+            // validar", confirmação que nunca vem. Atendimento concluído no Pix, sem diferença de valor: agradece e encerra.
+            const { data: bPago } = await admin.from('bookings').select('status, payment_method').eq('id', b.id).maybeSingle()
+            const jaConcluidoPix = bPago?.status === 'completed' && String(bPago?.payment_method || '') === 'pix' && !divergencia
+            await sendWhatsapp(phone, jaConcluidoPix
+              ? `Recebi, ${nome}, obrigado. Está tudo certo por aqui. Até a próxima!`
+              : jaAtendido
               ? `Recebi, ${nome}! Vou passar pro Juliano conferir o Pix de R$ ${valorAoClienteFmt} e te confirmo por aqui assim que ele validar. Obrigado pela visita!`
               : ehSinal
                 ? `Recebi, ${nome}! Vou passar pro Juliano conferir o Pix de R$ ${valorAoClienteFmt} (sinal) e te confirmo por aqui assim que ele validar. Seu horário (${quando}) segue reservado; o restante, R$ ${restanteFmt}, você acerta no dia.`
@@ -926,6 +933,9 @@ Deno.serve(async (request: Request) => {
     // (ver catalogoParaTexto no topo). O console.log guarda o formato cru que a Evolution
     // mandou: no primeiro carrinho real da pra conferir nos logs se os nomes dos itens vem
     // junto e, se vierem, afinar a leitura com dado de verdade em vez de suposicao.
+    // v29.448.0: contato compartilhado (número pedido para cancelar o horário de outra pessoa) vira texto.
+    if (!text) text = contatoParaTexto(data?.message)
+
     if (!text) {
       const doCatalogo = catalogoParaTexto(data?.message)
       if (doCatalogo) {
